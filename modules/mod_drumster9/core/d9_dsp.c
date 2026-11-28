@@ -7,11 +7,8 @@
 #define PI_F 3.14159265f
 #define BLK 64                       // processed in chunks of at most this
 #define ECHO_SCALE 16384.0f          // the delay lines are int16
-#define REV_SCALE 8192.0f
 #define IDLE_LEVEL 1e-5f
 #define IDLE_FRAMES (D9_SR / 4)
-
-static const int REV_LEN[4] = {1153, 1381, 1607, 1873};   // 26 - 42 ms
 
 bool d9_engine_init(d9_engine_t *e, void *(*alloc)(unsigned bytes)) {
     memset(e, 0, sizeof *e);
@@ -23,13 +20,12 @@ bool d9_engine_init(d9_engine_t *e, void *(*alloc)(unsigned bytes)) {
         if (!alloc) continue;
         u->echo = alloc(D9_ECHO_MAX * sizeof(int16_t));
         if (u->echo) memset(u->echo, 0, D9_ECHO_MAX * sizeof(int16_t));
-        for (int i = 0; i < 4; i++) {
-            u->rlen[i] = REV_LEN[i];
-            u->rv[i] = alloc(REV_LEN[i] * sizeof(int16_t));
-            if (u->rv[i])
-                memset(u->rv[i], 0, REV_LEN[i] * sizeof(int16_t));
-            else
-                ok = false;
+        void *rm = alloc(sp_reverb_bytes());
+        if (rm) {
+            sp_reverb_init(&u->rev, rm);
+            u->rev_ok = true;
+        } else {
+            ok = false;
         }
         if (!u->echo) ok = false;
     }
@@ -45,10 +41,7 @@ void d9_engine_silence(d9_engine_t *e) {
         memset(u->eq_x, 0, sizeof u->eq_x);
         memset(u->eq_y, 0, sizeof u->eq_y);
         if (u->echo) memset(u->echo, 0, D9_ECHO_MAX * sizeof(int16_t));
-        for (int i = 0; i < 4; i++) {
-            if (u->rv[i]) memset(u->rv[i], 0, u->rlen[i] * sizeof(int16_t));
-            u->r_lp[i] = 0;
-        }
+        if (u->rev_ok) sp_reverb_clear(&u->rev);
         u->active = false;
         u->quiet = IDLE_FRAMES;
     }
@@ -214,35 +207,21 @@ static void bus_run(d9_bus_rt_t *u, const d9_bus_t *p, const float *in, float *l
         }
         u->ew = w;
     }
-    // reverb: 4 delay lines through a Hadamard matrix, damped in the loop
-    bool rev = u->rv[3] && p->rev_level > 0.0f;
-    // liveness: how much goes round again; damping: how dark each pass gets
-    float g = 0.5f * (0.70f + 0.28f * p->rev_live), damp = 1.0f - 0.85f * p->rev_damp;
-    float lvl = p->rev_level;
+    // reverb: AMY's, with the sketch's level, liveness and damping
+    bool rev = u->rev_ok && p->rev_level > 0.0f;
+    float L[BLK], R[BLK];
     for (int i = 0; i < n; i++) {
-        float L = x[i], R = x[i];
-        if (echo) L += eo[i], R += eo[i];
-        if (rev) {
-            // each line's oldest sample is where it's written next
-            float d[4];
-            for (int k = 0; k < 4; k++) {
-                float v = u->rv[k][u->ri[k]] * (1.0f / REV_SCALE);
-                u->r_lp[k] += damp * (v - u->r_lp[k]);
-                d[k] = u->r_lp[k];
-            }
-            float s01 = d[0] + d[1], d01 = d[0] - d[1], s23 = d[2] + d[3], d23 = d[2] - d[3];
-            float hin[4] = {s01 + s23, d01 + d23, s01 - s23, d01 - d23}, inp = x[i] * 0.3f;
-            for (int k = 0; k < 4; k++) {
-                float q = (inp + g * hin[k]) * REV_SCALE;
-                u->rv[k][u->ri[k]] = (int16_t)(q > 32767 ? 32767 : (q < -32768 ? -32768 : q));
-                if (++u->ri[k] >= u->rlen[k]) u->ri[k] = 0;
-            }
-            L += (d[0] + d[2]) * lvl;
-            R += (d[1] + d[3]) * lvl;
-        }
-        l[i] += L;
-        r[i] += R;
-        float a = fabsf(L) > fabsf(R) ? fabsf(L) : fabsf(R);
+        L[i] = x[i] + (echo ? eo[i] : 0.0f);
+        R[i] = L[i];
+    }
+    if (rev) {
+        sp_reverb_set(&u->rev, p->rev_live, p->rev_damp, 3000.0f);
+        sp_reverb_run(&u->rev, x, NULL, L, R, n, p->rev_level);
+    }
+    for (int i = 0; i < n; i++) {
+        l[i] += L[i];
+        r[i] += R[i];
+        float a = fabsf(L[i]) > fabsf(R[i]) ? fabsf(L[i]) : fabsf(R[i]);
         if (a > pk) pk = a;
     }
     *peak = pk;

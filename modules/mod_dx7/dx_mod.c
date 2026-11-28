@@ -25,10 +25,20 @@
 #define MODC 0x494955   // a modulator's tab
 #define TN_BEND 10
 
+// the panel's rows
+#define FW 52
+#define R1_TAB 64
+#define R1_Y 90
+#define R1_H 196
+#define R2_TAB 296
+#define R2_Y 322
+#define R2_H 156
+
 static dx_engine_t s_eng;
 static QueueHandle_t s_q;
 static dx_voice_t s_voice;            // the UI's copy: the sound
 static volatile uint8_t s_mute;       // operators switched off (bit per op)
+static float s_mac[DXM_N] = {0.5f, 0.5f, 0.5f, 0.5f, 0.5f};   // the quick controls (0.5: as the voice)
 static volatile uint32_t s_ver;
 static uint32_t s_seen;
 static portMUX_TYPE s_mux = portMUX_INITIALIZER_UNLOCKED;
@@ -88,7 +98,10 @@ static void render(float *l, float *r, const studio_block_t *b) {
         s_seen = s_ver;
         s_eng.v = s_voice;
         uint8_t m = s_mute;
+        float mac[DXM_N];
+        memcpy(mac, s_mac, sizeof mac);
         taskEXIT_CRITICAL(&s_mux);
+        dx_apply_macros(&s_eng.v, mac);
         for (int op = 0; op < 6; op++)
             if ((m >> op) & 1) s_eng.v.d[DX_OP(op) + DXO_LEVEL] = 0;
     }
@@ -186,6 +199,7 @@ static void save_now(void) {
     cJSON_AddNumberToObject(o, "midi_ch", s_midi_ch);
     cJSON_AddNumberToObject(o, "preset", s_preset);
     cJSON_AddNumberToObject(o, "mute", s_mute);
+    cJSON_AddItemToObject(o, "quick", cJSON_CreateFloatArray(s_mac, DXM_N));
     cJSON_AddItemToObject(o, "voice", voice_json(&s_voice));
     write_json(path, o);
     cJSON_Delete(o);
@@ -249,6 +263,13 @@ static bool file_open(const char *name) {
     return s_nfbank > 0;
 }
 
+static void macros_from(const cJSON *a) {
+    for (int i = 0; i < DXM_N && cJSON_IsArray(a) && i < cJSON_GetArraySize(a); i++) {
+        const cJSON *x = cJSON_GetArrayItem(a, i);
+        if (cJSON_IsNumber(x)) s_mac[i] = x->valuedouble < 0 ? 0 : x->valuedouble > 1 ? 1 : (float)x->valuedouble;
+    }
+}
+
 static int npresets(void) { return DX_NFACTORY + s_nuser; }
 static bool is_user(int i) { return i >= DX_NFACTORY && i < npresets(); }
 
@@ -274,6 +295,7 @@ static void load(void) {
     if (cJSON_IsNumber(v) && v->valueint >= -1 && v->valueint < npresets()) s_preset = v->valueint;
     v = cJSON_GetObjectItem(o, "mute");
     if (cJSON_IsNumber(v)) s_mute = (uint8_t)(v->valueint & 63);
+    macros_from(cJSON_GetObjectItem(o, "quick"));
     voice_from(cJSON_GetObjectItem(o, "voice"), &s_voice);
     cJSON_Delete(o);
 }
@@ -294,15 +316,30 @@ typedef struct {
     const char *label;
 } dx_byte_t;
 
-static const dx_byte_t FD[7] = {
+// 0-5 the voice's, 6-21 an operator's (offset added per op), 22-29 the
+// pitch envelope
+enum { FD_OP0 = 6, FD_OP1 = 21, NFD = 30 };
+static const dx_byte_t FD[NFD] = {
     {DXV_FEEDBACK, 7, "FBACK"},     {DXV_LFO_SPEED, 99, "SPEED"}, {DXV_LFO_DELAY, 99, "DELAY"},
     {DXV_LFO_PMD, 99, "PITCH"},     {DXV_LFO_AMD, 99, "AMP"},     {DXV_PMS, 7, "P.SENS"},
-    // per operator: the level (offset added per op)
     {DXO_LEVEL, 99, "LEVEL"},
+    {DXO_R1, 99, "R1"},             {DXO_R1 + 1, 99, "R2"},       {DXO_R1 + 2, 99, "R3"},
+    {DXO_R1 + 3, 99, "R4"},         {DXO_L1, 99, "L1"},           {DXO_L1 + 1, 99, "L2"},
+    {DXO_L1 + 2, 99, "L3"},         {DXO_L1 + 3, 99, "L4"},       {DXO_VEL, 7, "VEL"},
+    {DXO_AMS, 3, "AMS"},            {DXO_RATE_SCALE, 7, "R.SCL"}, {DXO_DETUNE, 14, "TUNE"},
+    {DXO_BP, 99, "BREAK"},          {DXO_LDEPTH, 99, "L.DEP"},    {DXO_RDEPTH, 99, "R.DEP"},
+    {DXV_PR1, 99, "R1"},            {DXV_PR1 + 1, 99, "R2"},      {DXV_PR1 + 2, 99, "R3"},
+    {DXV_PR1 + 3, 99, "R4"},        {DXV_PL1, 99, "L1"},          {DXV_PL1 + 1, 99, "L2"},
+    {DXV_PL1 + 2, 99, "L3"},        {DXV_PL1 + 3, 99, "L4"},
 };
+#define SEL_OP 0xff   // in a fader's ud: the operator picked on the EDIT page
 
 static struct {
     sw_fader_t *fd[6 + 6];            // 6 globals, then OP1..OP6 levels
+    sw_fader_t *efd[NFD], *mfd[DXM_N];  // the EDIT page's: the picked operator's, the quick ones
+    lv_obj_t *page[2], *page_b[2], *op_b[6], *mode_b, *osync_b, *lsync_b, *env_line, *edit_tab_lbl;
+    lv_obj_t *alg_box;
+    int sel;                          // the operator the EDIT page shows
     lv_obj_t *name_lbl, *num_lbl, *ch_lbl, *del_b, *msg, *algo_lbl, *car_lbl, *wave_b, *trans_lbl;
     lv_obj_t *op_tab[6], *op_tab_lbl[6], *ratio_lbl[6], *mute_b[6], *voice[DX_VOICES];
     lv_obj_t *keys[25];
@@ -315,7 +352,8 @@ static struct {
 // ud: low byte the FD index, next byte the operator (op faders)
 static int fd_off(intptr_t ud) {
     int i = (int)(ud & 0xff), op = (int)(ud >> 8);
-    return FD[i].off + (i == 6 ? DX_OP(op) : 0);
+    if (op == SEL_OP) op = U.sel;
+    return FD[i].off + (i >= FD_OP0 && i <= FD_OP1 ? DX_OP(op) : 0);
 }
 static float get_b(void *ud) { return (float)s_voice.d[fd_off((intptr_t)ud)] / FD[(intptr_t)ud & 0xff].max; }
 static void set_b(void *ud, float v) {
@@ -326,7 +364,34 @@ static void set_b(void *ud, float v) {
     *p = b;
     changed();
 }
-static void text_b(void *ud, char *o, int n) { snprintf(o, n, "%d", s_voice.d[fd_off((intptr_t)ud)]); }
+static void env_draw(void);
+static void text_b(void *ud, char *o, int n) {
+    int v = s_voice.d[fd_off((intptr_t)ud)];
+    if (((intptr_t)ud & 0xff) == 18)
+        snprintf(o, n, "%+d", v - 7);   // detune
+    else
+        snprintf(o, n, "%d", v);
+}
+static void set_e(void *ud, float v) {   // EDIT page faders: the graph follows
+    set_b(ud, v);
+    env_draw();
+}
+static const sw_slider_ops_t EOPS = {get_b, set_e, text_b};
+
+// the quick controls
+static float get_m(void *ud) { return s_mac[(intptr_t)ud]; }
+static void set_m(void *ud, float v) {
+    s_mac[(intptr_t)ud] = v;
+    changed();
+}
+static void text_m(void *ud, char *o, int n) {
+    int d = (int)((s_mac[(intptr_t)ud] - 0.5f) * 200.0f);
+    if (d == 0)
+        snprintf(o, n, "--");
+    else
+        snprintf(o, n, "%+d", d);
+}
+static const sw_slider_ops_t MOPS = {get_m, set_m, text_m};
 static const sw_slider_ops_t OPS = {get_b, set_b, text_b};
 
 static void say(const char *t) {
@@ -346,6 +411,194 @@ static void ratio_text(int op, char *o, int n) {
     }
 }
 
+// --- the algorithm, drawn as on the DX7's panel ---------------------------------------------
+
+#define AB_W 28                       // an operator's box
+#define AB_H 20
+static lv_point_precise_t s_alg_pts[16][5];
+
+static lv_obj_t *alg_line(lv_point_precise_t *pts, int n) {
+    lv_obj_t *l = lv_line_create(U.alg_box);
+    lv_line_set_points(l, pts, n);
+    lv_obj_set_style_line_width(l, 2, 0);
+    lv_obj_set_style_line_color(l, sw_c(SW_DIM), 0);
+    return l;
+}
+
+static void algo_draw(int algo) {
+    lv_obj_clean(U.alg_box);
+    const int w = 240, h = R1_H - 56;   // U.alg_box's size (before any layout pass)
+    uint8_t mods[6], car = dx_carriers(algo);
+    int ff, ft;
+    dx_algo_graph(algo, mods, &ff, &ft);
+    // rows: carriers at the bottom, each modulator a row above what it modulates
+    int depth[6] = {0}, maxd = 0;
+    for (int pass = 0; pass < 6; pass++)
+        for (int k = 0; k < 6; k++)
+            for (int j = 0; j < 6; j++)
+                if (((mods[k] >> j) & 1) && depth[j] < depth[k] + 1) depth[j] = depth[k] + 1;
+    for (int k = 0; k < 6; k++)
+        if (depth[k] > maxd) maxd = depth[k];
+    // columns: the carriers in order, a modulator over the middle of what it modulates
+    float x[6];
+    int nc = 0;
+    for (int k = 0; k < 6; k++)
+        if ((car >> k) & 1) x[k] = (float)(nc++);
+    for (int d = 1; d <= maxd; d++) {
+        for (int j = 0; j < 6; j++) {
+            if (depth[j] != d) continue;
+            float sum = 0;
+            int n = 0;
+            for (int k = 0; k < 6; k++)
+                if ((mods[k] >> j) & 1) sum += x[k], n++;
+            x[j] = n ? sum / n : 0;
+        }
+        // spread out the ones that landed on each other (by operator number)
+        for (int a = 0; a < 6; a++)
+            for (int b = a + 1; b < 6; b++)
+                if (depth[a] == d && depth[b] == d && x[b] - x[a] < 1.0f && x[a] - x[b] < 1.0f) {
+                    float m = (x[a] + x[b]) / 2;
+                    x[a] = m - 0.5f, x[b] = m + 0.5f;
+                }
+    }
+    float lo = 99, hi = -99;
+    for (int k = 0; k < 6; k++) lo = x[k] < lo ? x[k] : lo, hi = x[k] > hi ? x[k] : hi;
+    float step = 38;
+    float x0 = (w - (hi - lo) * step - AB_W) / 2 - lo * step;
+    int rowh = maxd ? (h - AB_H - 14) / maxd : 0;
+    if (rowh > 40) rowh = 40;
+    int bx[6], by[6];
+    int ybase = h - AB_H - 10 - (maxd * rowh < h - AB_H - 14 ? (h - AB_H - 14 - maxd * rowh) / 2 : 0);
+    for (int k = 0; k < 6; k++) {
+        bx[k] = (int)(x0 + x[k] * step);
+        by[k] = ybase - depth[k] * rowh;
+    }
+    int nl = 0;
+    // the output: a bar under the carriers
+    int l = 9999, r = -1;
+    for (int k = 0; k < 6; k++)
+        if ((car >> k) & 1) {
+            l = bx[k] + AB_W / 2 < l ? bx[k] + AB_W / 2 : l;
+            r = bx[k] + AB_W / 2 > r ? bx[k] + AB_W / 2 : r;
+            lv_point_precise_t *p = s_alg_pts[nl++];
+            p[0] = (lv_point_precise_t){bx[k] + AB_W / 2, by[k] + AB_H};
+            p[1] = (lv_point_precise_t){bx[k] + AB_W / 2, ybase + AB_H + 7};
+            alg_line(p, 2);
+        }
+    if (r > l) {
+        lv_point_precise_t *p = s_alg_pts[nl++];
+        p[0] = (lv_point_precise_t){l, ybase + AB_H + 7};
+        p[1] = (lv_point_precise_t){r, ybase + AB_H + 7};
+        alg_line(p, 2);
+    }
+    // who modulates whom
+    for (int k = 0; k < 6; k++)
+        for (int j = 0; j < 6 && nl < 15; j++)
+            if ((mods[k] >> j) & 1) {
+                lv_point_precise_t *p = s_alg_pts[nl++];
+                p[0] = (lv_point_precise_t){bx[j] + AB_W / 2, by[j] + AB_H};
+                p[1] = (lv_point_precise_t){bx[k] + AB_W / 2, by[k]};
+                alg_line(p, 2);
+            }
+    // feedback: from the right of one box round to the top of another (or itself)
+    if (ff >= 0 && ft >= 0 && nl < 16) {
+        int right = bx[ff] + AB_W;
+        if (bx[ft] + AB_W > right) right = bx[ft] + AB_W;
+        lv_point_precise_t *p = s_alg_pts[nl++];
+        p[0] = (lv_point_precise_t){bx[ff] + AB_W, by[ff] + AB_H / 2};
+        p[1] = (lv_point_precise_t){right + 6, by[ff] + AB_H / 2};
+        p[2] = (lv_point_precise_t){right + 6, by[ft] - 6};
+        p[3] = (lv_point_precise_t){bx[ft] + AB_W / 2, by[ft] - 6};
+        p[4] = (lv_point_precise_t){bx[ft] + AB_W / 2, by[ft]};
+        alg_line(p, 5);
+    }
+    for (int k = 0; k < 6; k++) {
+        bool c = (car >> k) & 1;
+        lv_obj_t *b = sw_box(U.alg_box, bx[k], by[k], AB_W, AB_H, c ? ACC : MODC, 3);
+        char t[4];
+        snprintf(t, sizeof t, "%d", k + 1);
+        sw_label(b, t, SW_F_SMALL, c ? SW_BG : SW_TEXT, 0, 3, AB_W, true);
+    }
+}
+
+// --- the EDIT page ---------------------------------------------------------------------------
+
+static lv_point_precise_t s_env_pts[6];
+
+// the picked operator's envelope, roughly to scale: a fast rate is a short
+// segment, the levels are heights
+static void env_draw(void) {
+    if (!U.env_line) return;
+    const uint8_t *o = s_voice.d + DX_OP(U.sel);
+    const int W = 440, H = 120, X0 = 8, Y0 = 8;
+    float seg[5], tot = 0;
+    for (int k = 0; k < 4; k++) {
+        float r = 99 - o[DXO_R1 + k];
+        seg[k == 3 ? 4 : k] = 6 + r * r * 0.03f;
+    }
+    seg[3] = 60;   // the sustain, while the key is held
+    for (int k = 0; k < 5; k++) tot += seg[k];
+    float sc = (float)W / tot, x = X0;
+    int lv[6] = {o[DXO_L1 + 3], o[DXO_L1], o[DXO_L1 + 1], o[DXO_L1 + 2], o[DXO_L1 + 2], o[DXO_L1 + 3]};
+    for (int k = 0; k < 6; k++) {
+        s_env_pts[k] = (lv_point_precise_t){(int)x, Y0 + (99 - lv[k]) * H / 99};
+        if (k < 5) x += seg[k] * sc;
+    }
+    lv_line_set_points(U.env_line, s_env_pts, 6);
+}
+
+static void refresh_edit(void) {
+    if (!U.page[1]) return;
+    uint8_t car = dx_carriers(s_voice.d[DXV_ALGO]);
+    for (int op = 0; op < 6; op++) {
+        sw_btn_set(U.op_b[op], op == U.sel);
+        sw_btn_accent(U.op_b[op], (car >> op) & 1 ? ACC : SW_DIM);
+    }
+    char t[64];
+    snprintf(t, sizeof t, "OP %d ENVELOPE  (%s)", U.sel + 1, (car >> U.sel) & 1 ? "a carrier: its volume" : "a modulator: its brightness");
+    lv_label_set_text(U.edit_tab_lbl, t);
+    const uint8_t *o = s_voice.d + DX_OP(U.sel);
+    sw_btn_text(U.mode_b, o[DXO_MODE] ? "FIXED Hz" : "RATIO");
+    sw_btn_set(U.osync_b, s_voice.d[DXV_OSC_SYNC]);
+    sw_btn_set(U.lsync_b, s_voice.d[DXV_LFO_SYNC]);
+    for (int i = 0; i < NFD; i++)
+        if (U.efd[i]) sw_fader_refresh(U.efd[i]);
+    for (int i = 0; i < DXM_N; i++) sw_fader_refresh(U.mfd[i]);
+    env_draw();
+}
+
+static void op_pick_cb(void *ud) {
+    U.sel = (int)(intptr_t)ud;
+    refresh_edit();
+}
+
+static void mode_cb(void *ud) {
+    uint8_t *o = s_voice.d + DX_OP(U.sel);
+    o[DXO_MODE] ^= 1;
+    if (o[DXO_MODE]) o[DXO_COARSE] &= 3;
+    changed();
+    refresh_edit();
+}
+
+static void sync_cb(void *ud) {
+    int off = ud ? DXV_LFO_SYNC : DXV_OSC_SYNC;
+    s_voice.d[off] ^= 1;
+    changed();
+    refresh_edit();
+}
+
+static void page_cb(void *ud) {
+    int pg = (int)(intptr_t)ud;
+    for (int i = 0; i < 2; i++) {
+        sw_btn_set(U.page_b[i], i == pg);
+        if (i == pg)
+            lv_obj_remove_flag(U.page[i], LV_OBJ_FLAG_HIDDEN);
+        else
+            lv_obj_add_flag(U.page[i], LV_OBJ_FLAG_HIDDEN);
+    }
+    if (pg == 1) refresh_edit();
+}
+
 static void refresh_ops(void) {
     uint8_t car = dx_carriers(s_voice.d[DXV_ALGO]);
     for (int op = 0; op < 6; op++) {
@@ -360,6 +613,11 @@ static void refresh_ops(void) {
     }
     char t[40];
     snprintf(t, sizeof t, "%d", s_voice.d[DXV_ALGO] + 1);
+    static int drawn = -1;
+    if (drawn != s_voice.d[DXV_ALGO] || !lv_obj_get_child_count(U.alg_box)) {
+        drawn = s_voice.d[DXV_ALGO];
+        algo_draw(drawn);
+    }
     lv_label_set_text(U.algo_lbl, t);
     int k = snprintf(t, sizeof t, "heard: OP");
     for (int op = 0; op < 6 && k < (int)sizeof t - 3; op++)
@@ -376,6 +634,7 @@ static void refresh_grid(void);
 static void refresh_all(void) {
     for (int i = 0; i < 6; i++) sw_fader_refresh(U.fd[i]);
     refresh_ops();
+    if (U.page[1] && !lv_obj_has_flag(U.page[1], LV_OBJ_FLAG_HIDDEN)) refresh_edit();
     char nm[DX_NAME_LEN + 1];
     dx_name(&s_voice, nm);
     lv_label_set_text(U.name_lbl, nm[0] ? nm : "(no name)");
@@ -405,6 +664,7 @@ static void del_disarm(void) {
 
 static void pick_preset(int i) {
     del_disarm();
+    for (int k = 0; k < DXM_N; k++) s_mac[k] = 0.5f;
     s_preset = i;
     preset_voice(i, &s_voice);
     s_fname[0] = 0;
@@ -431,6 +691,9 @@ static void saved_as(const char *name, void *ud) {
         if (!s_user || s_nuser >= DX_USER_MAX) return say("full: delete one first");
         i = s_nuser++;
     }
+    // the quick controls go into the voice now, and back to the middle
+    dx_apply_macros(&s_voice, s_mac);
+    for (int k = 0; k < DXM_N; k++) s_mac[k] = 0.5f;
     s_user[i].v = s_voice;
     bool ok = user_write();
     s_preset = DX_NFACTORY + i;
@@ -619,13 +882,6 @@ static void grid_create(lv_obj_t *s) {
 
 // --- the panel ------------------------------------------------------------------------------------
 
-#define FW 52
-#define R1_TAB 64
-#define R1_Y 90
-#define R1_H 196
-#define R2_TAB 296
-#define R2_Y 322
-#define R2_H 156
 
 static void tab(lv_obj_t *s, const char *title, int x, int y, int w) {
     lv_obj_t *b = sw_box(s, x, y, w, 20, TAB, 4);
@@ -669,7 +925,10 @@ static void keys_create(lv_obj_t *s, int y, int kh) {
 static void ui_create(lv_obj_t *s) {
     sw_label(s, "DX7", SW_F_BIG, SW_TEXT, 12, 8, 0, false);
     sw_label(s, "FM SYNTH", SW_F_SMALL, ACC, 78, 22, 0, false);
-    U.msg = sw_label(s, "", SW_F_SMALL, SW_DIM, 160, 22, 250, false);
+    U.page_b[0] = sw_btn(s, "VOICE", 150, 8, 84, 40, ACC, page_cb, (void *)0, NULL);
+    U.page_b[1] = sw_btn(s, "EDIT", 238, 8, 84, 40, ACC, page_cb, (void *)1, NULL);
+    sw_btn_set(U.page_b[0], true);
+    U.msg = sw_label(s, "", SW_F_SMALL, SW_DIM, 330, 22, 84, false);
     lv_label_set_long_mode(U.msg, LV_LABEL_LONG_CLIP);
     sw_btn(s, "SAVE", 418, 8, 62, 40, ACC, save_cb, NULL, NULL);
     sw_btn(s, "SAVE AS", 484, 8, 76, 40, ACC, save_as_cb, NULL, NULL);
@@ -681,55 +940,106 @@ static void ui_create(lv_obj_t *s) {
     studio_chrome(s);
     sw_line(s, 0, STUDIO_HDR_LINE_Y, 1024, 1);
 
+    // two pages: VOICE (the sound at a glance) and EDIT (envelopes and the rest)
+    lv_obj_t *p0 = U.page[0] = sw_box(s, 0, 0, 1024, 488, -1, 0);
+    lv_obj_t *p1 = U.page[1] = sw_box(s, 0, 0, 1024, 488, -1, 0);
+    lv_obj_add_flag(p1, LV_OBJ_FLAG_HIDDEN);
+
     // row 1: the voice, the algorithm, the LFO
     int x = 12;
-    tab(s, "VOICE", x, R1_TAB, 400);
-    U.num_lbl = sw_label(s, "", SW_F_LABEL, ACC, x, R1_Y + 2, 400, false);
-    U.name_lbl = sw_label(s, "", SW_F_BIG, SW_TEXT, x, R1_Y + 24, 400, false);
-    sw_btn(s, "<", x, R1_Y + 70, 60, 48, SWC, preset_cb, (void *)-1, SW_F_MID);
-    sw_btn(s, ">", x + 66, R1_Y + 70, 60, 48, SWC, preset_cb, (void *)1, SW_F_MID);
-    sw_btn(s, "ALL VOICES", x + 136, R1_Y + 70, 150, 48, SWC, grid_show_cb, (void *)1, NULL);
-    sw_label(s, "TRANSPOSE", SW_F_SMALL, SW_DIM, x, R1_Y + 140, 0, false);
-    sw_btn(s, "-", x + 86, R1_Y + 130, 44, 36, SWC, trans_cb, (void *)-1, SW_F_MID);
-    U.trans_lbl = sw_label(s, "", SW_F_MID, SW_TEXT, x + 132, R1_Y + 136, 52, true);
-    sw_btn(s, "+", x + 186, R1_Y + 130, 44, 36, SWC, trans_cb, (void *)1, SW_F_MID);
-    sw_label(s, "VOICES", SW_F_SMALL, SW_DIM, x + 250, R1_Y + 140, 0, false);
-    for (int i = 0; i < DX_VOICES; i++) U.voice[i] = sw_box(s, x + 250 + i * 18, R1_Y + 160, 14, 10, 0x242424, 3);
+    tab(p0, "VOICE", x, R1_TAB, 300);
+    U.num_lbl = sw_label(p0, "", SW_F_LABEL, ACC, x, R1_Y + 2, 300, false);
+    U.name_lbl = sw_label(p0, "", SW_F_BIG, SW_TEXT, x, R1_Y + 24, 300, false);
+    sw_btn(p0, "<", x, R1_Y + 70, 60, 48, SWC, preset_cb, (void *)-1, SW_F_MID);
+    sw_btn(p0, ">", x + 66, R1_Y + 70, 60, 48, SWC, preset_cb, (void *)1, SW_F_MID);
+    sw_btn(p0, "ALL VOICES", x + 136, R1_Y + 70, 150, 48, SWC, grid_show_cb, (void *)1, NULL);
+    sw_label(p0, "TRANSPOSE", SW_F_SMALL, SW_DIM, x, R1_Y + 140, 0, false);
+    sw_btn(p0, "-", x + 86, R1_Y + 130, 44, 36, SWC, trans_cb, (void *)-1, SW_F_MID);
+    U.trans_lbl = sw_label(p0, "", SW_F_MID, SW_TEXT, x + 132, R1_Y + 136, 52, true);
+    sw_btn(p0, "+", x + 186, R1_Y + 130, 44, 36, SWC, trans_cb, (void *)1, SW_F_MID);
+    sw_label(p0, "VOICES", SW_F_SMALL, SW_DIM, x, R1_Y + 180, 0, false);
+    for (int i = 0; i < DX_VOICES; i++) U.voice[i] = sw_box(p0, x + 60 + i * 18, R1_Y + 182, 14, 10, 0x242424, 3);
 
-    x = 426;
-    tab(s, "ALGORITHM", x, R1_TAB, 200);
-    U.algo_lbl = sw_label(s, "", &lv_font_montserrat_28, SW_TEXT, x, R1_Y + 10, 140, true);
-    sw_btn(s, "-", x + 8, R1_Y + 52, 60, 44, SWC, algo_cb, (void *)-1, SW_F_MID);
-    sw_btn(s, "+", x + 74, R1_Y + 52, 60, 44, SWC, algo_cb, (void *)1, SW_F_MID);
-    U.car_lbl = sw_label(s, "", SW_F_SMALL, ACC, x, R1_Y + 110, 140, true);
-    U.fd[0] = sw_fader(s, FD[0].label, x + 146, R1_Y, FW, R1_H, ACC, &OPS, (void *)0);
+    x = 326;
+    tab(p0, "ALGORITHM", x, R1_TAB, 300);
+    sw_btn(p0, "-", x, R1_Y, 48, 36, SWC, algo_cb, (void *)-1, SW_F_MID);
+    U.algo_lbl = sw_label(p0, "", SW_F_BIG, SW_TEXT, x + 52, R1_Y + 2, 60, true);
+    sw_btn(p0, "+", x + 116, R1_Y, 48, 36, SWC, algo_cb, (void *)1, SW_F_MID);
+    U.car_lbl = sw_label(p0, "", SW_F_SMALL, ACC, x, R1_Y + 40, 240, true);
+    U.alg_box = sw_box(p0, x, R1_Y + 56, 240, R1_H - 56, 0x101010, 4);
+    U.fd[0] = sw_fader(p0, FD[0].label, x + 248, R1_Y, FW, R1_H, ACC, &OPS, (void *)0);
 
     x = 640;
-    tab(s, "LFO", x, R1_TAB, 372);
-    for (int i = 1; i < 6; i++) U.fd[i] = sw_fader(s, FD[i].label, x + (i - 1) * FW, R1_Y, FW, R1_H, ACC, &OPS, (void *)(intptr_t)i);
-    sw_label(s, "WAVE", SW_F_SMALL, SW_TEXT, x + 5 * FW, R1_Y, 100, true);
-    U.wave_b = sw_btn(s, "", x + 5 * FW + 4, R1_Y + 22, 104, 40, SWC, wave_cb, NULL, NULL);
+    tab(p0, "LFO", x, R1_TAB, 372);
+    for (int i = 1; i < 6; i++) U.fd[i] = sw_fader(p0, FD[i].label, x + (i - 1) * FW, R1_Y, FW, R1_H, ACC, &OPS, (void *)(intptr_t)i);
+    sw_label(p0, "WAVE", SW_F_SMALL, SW_TEXT, x + 5 * FW, R1_Y, 100, true);
+    U.wave_b = sw_btn(p0, "", x + 5 * FW + 4, R1_Y + 22, 104, 40, SWC, wave_cb, NULL, NULL);
 
     // row 2: the six operators
     for (int op = 0; op < 6; op++) {
         x = 12 + op * 167;
-        U.op_tab[op] = sw_box(s, x, R2_TAB, 160, 20, MODC, 4);
+        U.op_tab[op] = sw_box(p0, x, R2_TAB, 160, 20, MODC, 4);
         char t[8];
         snprintf(t, sizeof t, "OP %d", op + 1);
         U.op_tab_lbl[op] = sw_label(U.op_tab[op], t, SW_F_SMALL, SW_TEXT, 0, 3, 160, true);
-        U.fd[6 + op] = sw_fader(s, "LEVEL", x, R2_Y, FW, R2_H, ACC, &OPS, (void *)(intptr_t)(6 | (op << 8)));
+        U.fd[6 + op] = sw_fader(p0, "LEVEL", x, R2_Y, FW, R2_H, ACC, &OPS, (void *)(intptr_t)(6 | (op << 8)));
         int bx = x + FW + 4;
-        U.ratio_lbl[op] = sw_label(s, "", SW_F_LABEL, SW_TEXT, bx, R2_Y + 2, 104, true);
-        sw_label(s, "COARSE", SW_F_SMALL, SW_DIM, bx, R2_Y + 22, 104, true);
-        sw_btn(s, "-", bx, R2_Y + 38, 50, 32, SWC, freq_cb, (void *)(intptr_t)(op << 8 | 0), SW_F_MID);
-        sw_btn(s, "+", bx + 54, R2_Y + 38, 50, 32, SWC, freq_cb, (void *)(intptr_t)(op << 8 | 1), SW_F_MID);
-        sw_label(s, "FINE", SW_F_SMALL, SW_DIM, bx, R2_Y + 74, 104, true);
-        lv_obj_t *b = sw_btn(s, "-", bx, R2_Y + 90, 50, 32, SWC, freq_cb, (void *)(intptr_t)(op << 8 | 2), SW_F_MID);
+        U.ratio_lbl[op] = sw_label(p0, "", SW_F_LABEL, SW_TEXT, bx, R2_Y + 2, 104, true);
+        sw_label(p0, "COARSE", SW_F_SMALL, SW_DIM, bx, R2_Y + 22, 104, true);
+        sw_btn(p0, "-", bx, R2_Y + 38, 50, 32, SWC, freq_cb, (void *)(intptr_t)(op << 8 | 0), SW_F_MID);
+        sw_btn(p0, "+", bx + 54, R2_Y + 38, 50, 32, SWC, freq_cb, (void *)(intptr_t)(op << 8 | 1), SW_F_MID);
+        sw_label(p0, "FINE", SW_F_SMALL, SW_DIM, bx, R2_Y + 74, 104, true);
+        lv_obj_t *b = sw_btn(p0, "-", bx, R2_Y + 90, 50, 32, SWC, freq_cb, (void *)(intptr_t)(op << 8 | 2), SW_F_MID);
         sw_btn_repeat(b);
-        b = sw_btn(s, "+", bx + 54, R2_Y + 90, 50, 32, SWC, freq_cb, (void *)(intptr_t)(op << 8 | 3), SW_F_MID);
+        b = sw_btn(p0, "+", bx + 54, R2_Y + 90, 50, 32, SWC, freq_cb, (void *)(intptr_t)(op << 8 | 3), SW_F_MID);
         sw_btn_repeat(b);
-        U.mute_b[op] = sw_btn(s, "ON", bx, R2_Y + 128, 104, 28, ACC, mute_cb, (void *)(intptr_t)op, SW_F_SMALL);
+        U.mute_b[op] = sw_btn(p0, "ON", bx, R2_Y + 128, 104, 28, ACC, mute_cb, (void *)(intptr_t)op, SW_F_SMALL);
     }
+
+    // --- EDIT ---
+    x = 12;
+    tab(p1, "QUICK (written in on SAVE)", x, R1_TAB, 5 * FW + 40);
+    static const char *const ML[DXM_N] = {"ATTACK", "DECAY", "SUSTAIN", "RELEASE", "TONE"};
+    for (int i = 0; i < DXM_N; i++)
+        U.mfd[i] = sw_fader(p1, ML[i], x + i * (FW + 8), R1_Y, FW + 8, R1_H, SW_ORANGE, &MOPS, (void *)(intptr_t)i);
+    x = 324;
+    tab(p1, "OPERATOR", x, R1_TAB, 1012 - x);
+    for (int op = 0; op < 6; op++) {
+        char t[8];
+        snprintf(t, sizeof t, "OP %d", op + 1);
+        U.op_b[op] = sw_btn(p1, t, x + op * 72, R1_Y, 66, 34, ACC, op_pick_cb, (void *)(intptr_t)op, NULL);
+    }
+    U.mode_b = sw_btn(p1, "", x + 6 * 72 + 8, R1_Y, 1012 - (x + 6 * 72 + 8), 34, SWC, mode_cb, NULL, NULL);
+    lv_obj_t *g = sw_box(p1, x, R1_Y + 44, 456, R1_H - 44, 0x101010, 4);
+    U.env_line = lv_line_create(g);
+    lv_obj_set_style_line_width(U.env_line, 3, 0);
+    lv_obj_set_style_line_color(U.env_line, sw_c(ACC), 0);
+    sw_label(g, "L4 > R1 > L1 > R2 > L2 > R3 > L3 (held)  R4 > L4", SW_F_SMALL, SW_DIM, 8, R1_H - 44 - 18, 440, false);
+    for (int k = 0; k < 4; k++) {   // DETUNE, VEL, AMS, R.SCL
+        static const int I[4] = {18, 15, 16, 17};
+        U.efd[I[k]] = sw_fader(p1, FD[I[k]].label, x + 466 + k * FW, R1_Y + 44, FW, R1_H - 44, ACC, &EOPS,
+                               (void *)(intptr_t)(I[k] | SEL_OP << 8));
+    }
+    x = 12;
+    lv_obj_t *et = sw_box(p1, x, R2_TAB, 8 * FW, 20, TAB, 4);
+    U.edit_tab_lbl = sw_label(et, "", SW_F_SMALL, SW_DIM, 0, 3, 8 * FW, true);
+    for (int k = 0; k < 8; k++)
+        U.efd[7 + k] = sw_fader(p1, FD[7 + k].label, x + k * FW, R2_Y, FW, R2_H, ACC, &EOPS,
+                                (void *)(intptr_t)((7 + k) | SEL_OP << 8));
+    x = 12 + 8 * FW + 12;
+    tab(p1, "KEY SCALING", x, R2_TAB, 3 * FW);
+    for (int k = 0; k < 3; k++)
+        U.efd[19 + k] = sw_fader(p1, FD[19 + k].label, x + k * FW, R2_Y, FW, R2_H, ACC, &EOPS,
+                                 (void *)(intptr_t)((19 + k) | SEL_OP << 8));
+    x += 3 * FW + 12;
+    tab(p1, "SYNC", x, R2_TAB, 96);
+    U.osync_b = sw_btn(p1, "OSC KEY", x, R2_Y + 20, 96, 40, SWC, sync_cb, NULL, SW_F_SMALL);
+    U.lsync_b = sw_btn(p1, "LFO KEY", x, R2_Y + 70, 96, 40, SWC, sync_cb, (void *)1, SW_F_SMALL);
+    x += 96 + 12;
+    tab(p1, "PITCH ENVELOPE", x, R2_TAB, 1012 - x);
+    int pw = (1012 - x) / 8;
+    for (int k = 0; k < 8; k++)
+        U.efd[22 + k] = sw_fader(p1, FD[22 + k].label, x + k * pw, R2_Y, pw, R2_H, SW_CYAN, &EOPS, (void *)(intptr_t)(22 + k));
 
     sw_line(s, 0, 488, 1024, 1);
     keys_create(s, 496, 96);
@@ -776,6 +1086,7 @@ static cJSON *patch_save(void) {
     cJSON_AddNumberToObject(o, "midi_ch", s_midi_ch);
     cJSON_AddNumberToObject(o, "preset", s_preset);
     cJSON_AddNumberToObject(o, "mute", s_mute);
+    cJSON_AddItemToObject(o, "quick", cJSON_CreateFloatArray(s_mac, DXM_N));
     cJSON_AddItemToObject(o, "voice", voice_json(&s_voice));
     return o;
 }
@@ -787,6 +1098,8 @@ static void patch_load(const cJSON *o) {
     s_preset = cJSON_IsNumber(v) && v->valueint >= -1 && v->valueint < npresets() ? v->valueint : -1;
     v = cJSON_GetObjectItem(o, "mute");
     s_mute = cJSON_IsNumber(v) ? (uint8_t)(v->valueint & 63) : 0;
+    for (int i = 0; i < DXM_N; i++) s_mac[i] = 0.5f;
+    macros_from(cJSON_GetObjectItem(o, "quick"));
     if (!voice_from(cJSON_GetObjectItem(o, "voice"), &s_voice)) preset_voice(s_preset < 0 ? 0 : s_preset, &s_voice);
     changed();
     if (U.built) refresh_all();

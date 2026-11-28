@@ -6,7 +6,7 @@ with no MicroPython or AMY.
 **One set of apps, two ways to run them.** The start page has two sections:
 
 * **The apps, each on its own:** metroseq and SEQ101 (sequencers), GinTonix and Drumster9 (drum
-  machines), Sloe, Wavetron, JUNO-6 and DX7 (synths).
+  machines), Sloe, Wavetron, JUNO-6 and DX7 (synths), and EUCLID (rhythm sequencer).
 * **STUDIO:** the same apps together on one clock. Every app starts off; you switch on
   the ones you want.
 
@@ -95,7 +95,13 @@ tried on a Tulip).
   with AMY.
   * The 32 algorithms, operator envelopes, scaling and velocity as on a DX7; 8 voices.
   * The Tulip's 128 voices built in, your own, and any DX7 bank (`.syx`) from
-    `/files/dx7/`; an edit panel for the algorithm, feedback, LFO and each operator.
+    `/files/dx7/`; the algorithm drawn as on the DX7, and an EDIT page for every
+    envelope, key scaling, the pitch envelope and quick ATTACK / DECAY / SUSTAIN /
+    RELEASE / TONE controls.
+* **[EUCLID](docs/EUCLID.md)**: an 8-track Euclidean rhythm sequencer. Each track is a
+  number of hits spread over its steps, turned, at its own rate (1/32 to 1/4, triplets),
+  with velocity, chance and gate; it plays a drum machine's lane, a synth, or MIDI OUT,
+  set on its SETTINGS page.
 * **[`docs/templates/mod_example`](docs/templates/mod_example)**: the smallest complete
   app, as a template.
 
@@ -110,6 +116,8 @@ tried on a Tulip).
 | ![drumster9](docs/img/drumster9_1_seq.png) | ![samples](docs/img/drumster9_3_samples.png) |
 | **JUNO-6** | **DX7** |
 | ![juno](docs/img/juno_1_panel.png) | ![dx7](docs/img/dx7_1_panel.png) |
+| **EUCLID** | **DX7: EDIT** |
+| ![euclid](docs/img/euclid_1_rings.png) | ![dx7 edit](docs/img/dx7_4_edit.png) |
 
 *(Device screens are rendered from the real UI code by `tools/ui_preview`.)*
 
@@ -128,6 +136,7 @@ modules/               the apps (each an ESP-IDF component with an app.json)
   mod_seq101/          the 4-lane note sequencer: core/ (host-tested), ui/
   mod_juno/            the Juno-style polysynth: core/ (host-tested)
   mod_dx7/             the FM synth: core/ (host-tested)
+  mod_euclid/          the Euclidean rhythm sequencer: core/ (host-tested)
 components/
   tulip_studio/        the runtime: master clock, real-time task, MIDI in/out, the CV
                        clock, audio mixer, routing, the squares and the home page

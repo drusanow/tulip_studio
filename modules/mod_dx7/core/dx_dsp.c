@@ -46,6 +46,40 @@ uint8_t dx_carriers(int algo) {
     return m;
 }
 
+void dx_algo_graph(int algo, uint8_t mods[6], int *fb_from, int *fb_to) {
+    uint8_t b1 = 0, b2 = 0;
+    *fb_from = *fb_to = -1;
+    for (int i = 0; i < 6; i++) {   // OP6 first, as they're rendered
+        uint8_t f = ALGO[algo & 31][i], bit = (uint8_t)(1u << (5 - i));
+        mods[5 - i] = (f & IN1) ? b1 : (f & IN2) ? b2 : 0;
+        if (f & OUT1) b1 = (f & ADD) ? (uint8_t)(b1 | bit) : bit;
+        else if (f & OUT2) b2 = (f & ADD) ? (uint8_t)(b2 | bit) : bit;
+        if (f & 0x40) *fb_to = 5 - i;
+        if (f & 0x80) *fb_from = 5 - i;
+    }
+}
+
+static int clampi(int x, int lo, int hi) { return x < lo ? lo : (x > hi ? hi : x); }
+
+DX_HOT void dx_apply_macros(dx_voice_t *v, const float mac[DXM_N]) {
+    uint8_t car = dx_carriers(v->d[DXV_ALGO]);
+    int a = (int)((mac[DXM_ATTACK] - 0.5f) * 120.0f), dc = (int)((mac[DXM_DECAY] - 0.5f) * 120.0f);
+    int su = (int)((mac[DXM_SUSTAIN] - 0.5f) * 120.0f), re = (int)((mac[DXM_RELEASE] - 0.5f) * 120.0f);
+    int to = (int)((mac[DXM_TONE] - 0.5f) * 40.0f);
+    for (int op = 0; op < 6; op++) {
+        uint8_t *o = v->d + DX_OP(op);
+        // a longer time is a lower rate
+        o[DXO_R1] = (uint8_t)clampi(o[DXO_R1] - a, 0, 99);
+        o[DXO_R1 + 1] = (uint8_t)clampi(o[DXO_R1 + 1] - dc, 0, 99);
+        o[DXO_R1 + 2] = (uint8_t)clampi(o[DXO_R1 + 2] - dc, 0, 99);
+        o[DXO_R1 + 3] = (uint8_t)clampi(o[DXO_R1 + 3] - re, 0, 99);
+        if ((car >> op) & 1)
+            o[DXO_L1 + 2] = (uint8_t)clampi(o[DXO_L1 + 2] + su, 0, 99);
+        else if (o[DXO_LEVEL])
+            o[DXO_LEVEL] = (uint8_t)clampi(o[DXO_LEVEL] + to, 0, 99);
+    }
+}
+
 static inline float clampf(float x, float lo, float hi) { return x < lo ? lo : (x > hi ? hi : x); }
 
 static inline float fexp2(float x) {

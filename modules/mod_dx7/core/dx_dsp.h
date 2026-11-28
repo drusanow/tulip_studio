@@ -47,6 +47,17 @@ void dx_unpack(const uint8_t *packed, dx_voice_t *v);
 int dx_parse_syx(const uint8_t *data, int len, dx_voice_t *out, int max);
 // The carriers of an algorithm (bit k: OP k+1 is heard), 0..31.
 uint8_t dx_carriers(int algo);
+// An algorithm drawn as a graph: mods[k] has bit j set when OP j+1
+// modulates OP k+1; fb_from / fb_to are the feedback loop's ends (the same
+// operator when it feeds itself).
+void dx_algo_graph(int algo, uint8_t mods[6], int *fb_from, int *fb_to);
+
+// The quick controls: ATTACK, DECAY, SUSTAIN, RELEASE, TONE, each 0..1 with
+// 0.5 leaving the voice as it is. They move every operator's rates
+// (sustain: the carriers' L3; tone: the modulators' levels), on a copy -
+// the voice data stays as it was until they're written into it.
+enum { DXM_ATTACK, DXM_DECAY, DXM_SUSTAIN, DXM_RELEASE, DXM_TONE, DXM_N };
+void dx_apply_macros(dx_voice_t *v, const float mac[DXM_N]);
 
 // --- engine (audio task) --------------------------------------------------------------------
 

@@ -5,17 +5,23 @@ Tulip does with AMY. The 128 voices the Tulip has are built in, and any DX7 bank
 (`.syx`) you put in `/files/dx7/` plays as it is. It runs on its own from its tile on the
 start page, or in the Studio, played from MIDI IN or from a sequencer track routed to it.
 
-| The panel | ALL VOICES |
+| VOICE | EDIT |
 |---|---|
-| ![panel](img/dx7_1_panel.png) | ![voices](img/dx7_2_voices.png) |
+| ![panel](img/dx7_1_panel.png) | ![edit](img/dx7_4_edit.png) |
+| **ALL VOICES** | **An algorithm** |
+| ![voices](img/dx7_2_voices.png) | ![algorithm](img/dx7_3_algorithm.png) |
 
-## The panel
+Two pages, **VOICE** and **EDIT**, from the buttons by the title.
+
+## VOICE
 
 * **VOICE:** where it came from (bank and number, YOURS, or the file), its name, **<**
   **>** to step through, **ALL VOICES**, **TRANSPOSE** in semitones, and 8 **VOICES**
   lights for what is sounding.
-* **ALGORITHM:** **-** / **+** step through the 32. The operators heard (the carriers)
-  are listed under it, and their tabs below light up. **FBACK** is the feedback, 0-7.
+* **ALGORITHM:** **-** / **+** step through the 32, and the diagram under them redraws:
+  the operators heard (the carriers, green) along the bottom bar, each modulator above
+  what it modulates, and the feedback loop. The carriers are listed too, and their tabs
+  below light up. **FBACK** is the feedback, 0-7.
 * **LFO:** **SPEED**, **DELAY**, its depth on **PITCH** and on **AMP**, **P.SENS** (pitch
   mod sensitivity) and the **WAVE**: TRI, SAW DN, SAW UP, SQUARE, SINE, S + H.
 * **OP 1 - OP 6:** each operator's
@@ -26,6 +32,28 @@ start page, or in the Studio, played from MIDI IN or from a sequencer track rout
     but not written into the voice.
 
 LEVEL changes take effect from the next note; everything else plays at once.
+
+## EDIT
+
+* **QUICK** (for the whole voice): **ATTACK**, **DECAY**, **SUSTAIN**, **RELEASE** and
+  **TONE**. In the middle (`--`) the voice is as it was. ATTACK, DECAY and RELEASE slow or
+  speed up every operator's envelope rates; SUSTAIN raises or lowers the carriers'
+  sustain level (L3); TONE turns the modulators up or down (brighter / duller). They don't
+  change the voice data until you **SAVE** (or **SAVE AS**), which writes them in and puts
+  them back to the middle. Picking another voice puts them back to the middle too.
+* **OPERATOR:** **OP 1 - OP 6** picks the operator the page shows (green: a carrier).
+  **RATIO / FIXED Hz** switches its frequency mode. The graph is its envelope, roughly to
+  scale: from L4 through R1 / L1, R2 / L2, R3 / L3 (held while the key is down), then R4
+  back to L4. **TUNE** is its detune (-7..+7), **VEL** its velocity sensitivity (0-7),
+  **AMS** how much the LFO's AMP moves it (0-3), **R.SCL** how much faster its envelope
+  runs up the keyboard (0-7).
+* **OP n ENVELOPE:** its rates **R1-R4** and levels **L1-L4**, 0-99, as on a DX7 (a high
+  rate is fast).
+* **KEY SCALING:** the **BREAK** point (39 = C3) and how much the level falls to the left
+  (**L.DEP**) and right (**R.DEP**) of it.
+* **SYNC:** **OSC KEY** starts the operators at the same phase on each note; **LFO KEY**
+  restarts the LFO.
+* **PITCH ENVELOPE:** its rates and levels (L 50 is no change).
 
 ## Voices
 

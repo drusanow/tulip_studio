@@ -97,7 +97,9 @@ next time; settings are in `settings.json`.
 
 The FX follow AMY's: the EQ is a low shelf at 800 Hz, a peak at 2.5 kHz and a high shelf
 at 7 kHz (AMY's bands), and the echo's tone darkens the repeats above 0 and thins them
-below. The reverb is a 4-line feedback delay network rather than AMY's own. MASTER 0 dB
+below. The reverb is AMY's own (`studio/sp_reverb.h`): the Stautner-Puckette 4-line network
+with its 6 early-reflection stages and the same delay lengths (59-86 ms), so the sketch's
+level, liveness and damping sound as on the AMYboard. Its lines are in PSRAM. MASTER 0 dB
 is the sketch's 15.
 
 ## Verification (`make -C tests test`)

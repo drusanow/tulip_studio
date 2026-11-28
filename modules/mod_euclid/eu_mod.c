@@ -1,0 +1,554 @@
+// eu_mod.c - EUCLID as a Studio module: 8 Euclidean tracks on the master
+// clock's timeline, each sent to a synth, a drum machine's lane or MIDI OUT;
+// the rings, the track editor and the SETTINGS page.
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+#include "cJSON.h"
+#include "core/eu_model.h"
+#include "mod_euclid.h"
+#include "studio/widgets.h"
+
+#define ACC  0xffdb00
+#define TICK_U (TC_U16 / EU_TICKS)
+#define SRC_BASE 0x60   // the src of our notes at a synth: one voice a track
+
+static const uint32_t COL[EU_TRACKS] = {0xff4900, 0xffdb00, 0x6dff00, 0x24b6ff,
+                                        0xdb6dff, 0xff49aa, 0x49dbaa, 0xb6b6ff};
+
+static eu_state_t s_st;               // the UI edits it a byte at a time; rt reads it
+static eu_seq_t s_q;
+static uint32_t s_last_tick, s_epoch;
+static bool s_running;
+static volatile int8_t s_shown_step[EU_TRACKS];
+static bool s_dirty;
+static int64_t s_dirty_at;
+
+// --- sending (rt task) -----------------------------------------------------------------------
+
+static int find_app(const char *name) {
+    for (int i = 0; i < studio_module_count(); i++) {
+        const tmod_t *m = studio_module(i);
+        if (m && m != &mod_euclid && !strcmp(m->name, name)) return studio_module_enabled(i) ? i : -1;
+    }
+    return -1;
+}
+
+static void send(const eu_ev_t *e, int64_t t) {
+    const eu_track_t *tr = &s_st.t[e->track];
+    bool on = e->type == EU_EV_ON;
+    uint8_t ch = (uint8_t)((tr->ch - 1) & 15);
+    if (!strcmp(tr->dest, "midi")) {
+        uint8_t m[3] = {(uint8_t)((on ? 0x90 : 0x80) | ch), e->note, on ? e->vel : 0};
+        studio_midi_out_at(t, m, 3);
+        return;
+    }
+    int i = find_app(tr->dest);
+    if (i < 0) return;
+    const tmod_t *m = studio_module(i);
+    if (m->note) {   // a synth: as a routed track
+        tnote_t n = {.type = on ? TN_ON : TN_OFF, .src = (uint8_t)(SRC_BASE + e->track), .key = e->track,
+                     .vel = e->vel, .cents = e->note * 100, .t = t};
+        m->note(&n);
+    } else if (m->midi && on) {   // a drum machine: its lane's note, on its channel
+        int note = eu_drum_note(tr->dest, tr->lane);
+        uint8_t msg[3] = {(uint8_t)(0x90 | ch), (uint8_t)(note < 0 ? e->note : note), e->vel};
+        m->midi(msg, 3, t);
+    }
+}
+
+static void all_off(int64_t t) {
+    eu_ev_t ev[EU_TRACKS];
+    int n = eu_seq_all_off(&s_q, ev, EU_TRACKS);
+    for (int i = 0; i < n; i++) send(&ev[i], t);
+}
+
+static int64_t m_next_due(void) {
+    tclock_tl_t tl;
+    studio_timeline(&tl);
+    if (!tl.running) return s_running ? studio_now_us() : INT64_MAX;
+    if (!s_running || tl.epoch != s_epoch) return studio_now_us();
+    return tclock_tl_time(&tl, (int64_t)(s_last_tick + 1) * TICK_U);
+}
+
+static void m_advance(int64_t now) {
+    tclock_tl_t tl;
+    studio_timeline(&tl);
+    if (s_running && (!tl.running || tl.epoch != s_epoch)) {   // stop, locate, continue
+        all_off(now);
+        s_running = false;
+        for (int i = 0; i < EU_TRACKS; i++) s_shown_step[i] = -1;
+    }
+    s_epoch = tl.epoch;
+    if (!tl.running) return;
+    int64_t pos = tclock_tl_pos(&tl, now + TC_LOOKAHEAD_US);
+    if (pos < 0) return;
+    uint32_t cur = (uint32_t)(pos / TICK_U);
+    if (!s_running) {
+        s_running = true;
+        s_last_tick = cur - 1;
+    }
+    if (cur - s_last_tick > 64) s_last_tick = cur - 1;   // a long stall: don't burst
+    eu_ev_t ev[2 * EU_TRACKS];
+    for (uint32_t t = s_last_tick + 1; (int32_t)(t - cur) <= 0; t++) {
+        int n = eu_seq_tick(&s_q, &s_st, t, ev, 2 * EU_TRACKS);
+        int64_t at = tclock_tl_time(&tl, (int64_t)t * TICK_U);
+        for (int i = 0; i < n; i++) send(&ev[i], at);
+    }
+    s_last_tick = cur;
+    for (int i = 0; i < EU_TRACKS; i++) s_shown_step[i] = s_q.step[i];
+}
+
+static void m_enable(bool on, int64_t now) {
+    if (on) return;
+    all_off(now);
+    s_running = false;
+}
+
+// --- the state file ---------------------------------------------------------------------------
+
+static void changed(void) {
+    s_dirty = true;
+    s_dirty_at = studio_now_us();
+}
+
+static void state_path(char *out, int n) {
+    const char *root = studio_files_root();
+    snprintf(out, n, "%s/euclid/euclid.json", root ? root : "/nonexistent");
+}
+
+static void save_now(void) {
+    s_dirty = false;
+    const char *root = studio_files_root();
+    if (!root) return;
+    char p[80];
+    snprintf(p, sizeof p, "%s/euclid", root);
+    mkdir(p, 0775);
+    state_path(p, sizeof p);
+    cJSON *o = eu_to_json(&s_st);
+    char *txt = cJSON_PrintUnformatted(o);
+    cJSON_Delete(o);
+    FILE *f = txt ? fopen(p, "w") : NULL;
+    if (f) {
+        fputs(txt, f);
+        fclose(f);
+    }
+    cJSON_free(txt);
+}
+
+static void load(void) {
+    char p[80];
+    state_path(p, sizeof p);
+    FILE *f = fopen(p, "rb");
+    if (!f) return;
+    fseek(f, 0, SEEK_END);
+    long n = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    char *buf = n > 0 && n < 64 * 1024 ? malloc((size_t)n + 1) : NULL;
+    if (buf && fread(buf, 1, (size_t)n, f) == (size_t)n) {
+        buf[n] = 0;
+        cJSON *o = cJSON_Parse(buf);
+        if (o) eu_from_json(o, &s_st);
+        cJSON_Delete(o);
+    }
+    free(buf);
+    fclose(f);
+}
+
+// --- UI ---------------------------------------------------------------------------------------
+
+#define CX 236          // the rings' centre
+#define CY 330
+#define R0 52           // the inner ring's radius
+#define RS 23           // ring to ring
+#define DOT 9
+
+enum { E_STEPS, E_HITS, E_ROT, E_RATE, E_NOTE, E_VEL, E_CHANCE, E_GATE, E_N };
+static const char *const E_LABEL[E_N] = {"STEPS", "HITS", "ROTATE", "RATE", "NOTE", "VELOCITY", "CHANCE", "GATE"};
+
+static struct {
+    lv_obj_t *page[2], *page_b[2], *play, *bpm;
+    lv_obj_t *dot[EU_TRACKS][EU_MAX_STEPS];
+    lv_obj_t *trk_b[EU_TRACKS], *mute_b[EU_TRACKS], *sum[EU_TRACKS];
+    lv_obj_t *ev[E_N], *elabel[E_N], *edit_title;
+    lv_obj_t *dest_b[EU_TRACKS], *ch_l[EU_TRACKS], *lane_l[EU_TRACKS];
+    int sel;
+    int8_t lit[EU_TRACKS];
+    uint32_t drawn_sig[EU_TRACKS];
+    int play_shown, bpm_shown;
+    bool built;
+} U = {.play_shown = -1, .bpm_shown = -1};
+
+static const char *dest_title(const char *d) {
+    if (!d[0]) return "OFF";
+    if (!strcmp(d, "midi")) return "MIDI OUT";
+    for (int i = 0; i < studio_module_count(); i++)
+        if (!strcmp(studio_module(i)->name, d)) return studio_module(i)->title;
+    return d;   // an app this image doesn't have
+}
+
+static bool is_drum(const eu_track_t *t) { return eu_drum_lanes(t->dest) > 0; }
+
+static void note_name(int n, char *o, int len) {
+    static const char *const N[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
+    snprintf(o, len, "%s%d", N[n % 12], n / 12 - 1);
+}
+
+// what a track sounds as, for its row
+static void track_name(int i, char *o, int n) {
+    const eu_track_t *t = &s_st.t[i];
+    if (is_drum(t))
+        snprintf(o, n, "%d %s", i + 1, eu_drum_lane_name(t->dest, t->lane));
+    else
+        snprintf(o, n, "%d %s", i + 1, dest_title(t->dest));
+}
+
+// redraw a ring when its pattern changed (a signature of what it shows)
+static void draw_ring(int i) {
+    const eu_track_t *t = &s_st.t[i];
+    uint32_t sig = (uint32_t)t->steps | (uint32_t)t->hits << 6 | (uint32_t)t->rot << 12 | (uint32_t)t->mute << 18 |
+                   (uint32_t)(i == U.sel) << 19;
+    if (sig == U.drawn_sig[i]) return;
+    U.drawn_sig[i] = sig;
+    int r = R0 + i * RS;
+    for (int k = 0; k < EU_MAX_STEPS; k++) {
+        lv_obj_t *d = U.dot[i][k];
+        if (k >= t->steps) {
+            lv_obj_add_flag(d, LV_OBJ_FLAG_HIDDEN);
+            continue;
+        }
+        lv_obj_remove_flag(d, LV_OBJ_FLAG_HIDDEN);
+        float a = 6.2831853f * (float)k / (float)t->steps - 1.5707963f;
+        lv_obj_set_pos(d, CX + (int)(r * cosf(a)) - DOT / 2, CY + (int)(r * sinf(a)) - DOT / 2);
+        bool hit = eu_hit(t, k);
+        uint32_t c = hit ? (t->mute ? 0x6d6d6d : COL[i]) : (i == U.sel ? 0x494955 : 0x242424);
+        lv_obj_set_style_bg_color(d, sw_c(c), 0);
+    }
+    U.lit[i] = -1;
+}
+
+static void light(int i, int step) {
+    if (step == U.lit[i]) return;
+    const eu_track_t *t = &s_st.t[i];
+    int old = U.lit[i];
+    if (old >= 0 && old < t->steps) {
+        bool hit = eu_hit(t, old);
+        lv_obj_set_style_bg_color(U.dot[i][old], sw_c(hit ? (t->mute ? 0x6d6d6d : COL[i]) : (i == U.sel ? 0x494955 : 0x242424)), 0);
+    }
+    if (step >= 0 && step < t->steps) lv_obj_set_style_bg_color(U.dot[i][step], sw_c(SW_TEXT), 0);
+    U.lit[i] = (int8_t)step;
+}
+
+static void refresh_rows(void) {
+    char b[40];
+    for (int i = 0; i < EU_TRACKS; i++) {
+        const eu_track_t *t = &s_st.t[i];
+        track_name(i, b, sizeof b);
+        sw_btn_text(U.trk_b[i], b);
+        sw_btn_set(U.trk_b[i], i == U.sel);
+        sw_btn_set(U.mute_b[i], t->mute);
+        snprintf(b, sizeof b, "%d / %d  %+d  %s", t->hits, t->steps, t->rot, EU_RATE_NAME[t->rate]);
+        lv_label_set_text(U.sum[i], b);
+        draw_ring(i);
+    }
+}
+
+static void refresh_edit(void) {
+    const eu_track_t *t = &s_st.t[U.sel];
+    char b[24];
+    snprintf(b, sizeof b, "TRACK %d", U.sel + 1);
+    lv_label_set_text(U.edit_title, b);
+    lv_obj_set_style_text_color(U.edit_title, sw_c(COL[U.sel]), 0);
+    for (int e = 0; e < E_N; e++) {
+        switch (e) {
+        case E_STEPS: snprintf(b, sizeof b, "%d", t->steps); break;
+        case E_HITS: snprintf(b, sizeof b, "%d", t->hits); break;
+        case E_ROT: snprintf(b, sizeof b, "%d", t->rot); break;
+        case E_RATE: snprintf(b, sizeof b, "%s", EU_RATE_NAME[t->rate]); break;
+        case E_NOTE:
+            if (is_drum(t))
+                snprintf(b, sizeof b, "%s", eu_drum_lane_name(t->dest, t->lane));
+            else
+                note_name(t->note, b, sizeof b);
+            break;
+        case E_VEL: snprintf(b, sizeof b, "%d", t->vel); break;
+        case E_CHANCE: snprintf(b, sizeof b, "%d%%", t->chance); break;
+        default: snprintf(b, sizeof b, "%d%%", t->gate); break;
+        }
+        lv_label_set_text(U.ev[e], b);
+    }
+    lv_label_set_text(U.elabel[E_NOTE], is_drum(t) ? "LANE" : "NOTE");
+}
+
+static void refresh_settings(void) {
+    char b[24];
+    for (int i = 0; i < EU_TRACKS; i++) {
+        const eu_track_t *t = &s_st.t[i];
+        sw_btn_text(U.dest_b[i], dest_title(t->dest));
+        sw_btn_set(U.dest_b[i], t->dest[0] != 0);
+        bool usech = is_drum(t) || !strcmp(t->dest, "midi");
+        if (usech)
+            snprintf(b, sizeof b, "CH %d", t->ch);
+        else
+            snprintf(b, sizeof b, "-");
+        lv_label_set_text(U.ch_l[i], b);
+        if (is_drum(t))
+            snprintf(b, sizeof b, "%s", eu_drum_lane_name(t->dest, t->lane));
+        else if (t->dest[0])
+            note_name(t->note, b, sizeof b);
+        else
+            b[0] = 0;
+        lv_label_set_text(U.lane_l[i], b);
+    }
+}
+
+static void refresh_all(void) {
+    refresh_rows();
+    refresh_edit();
+    refresh_settings();
+}
+
+static void sel_cb(void *ud) {
+    int old = U.sel;
+    U.sel = (int)(intptr_t)ud;
+    U.drawn_sig[old] = 0;   // its unlit steps are dimmer now
+    U.drawn_sig[U.sel] = 0;
+    refresh_all();
+}
+
+static void mute_cb(void *ud) {
+    eu_track_t *t = &s_st.t[(intptr_t)ud];
+    t->mute = !t->mute;
+    changed();
+    refresh_rows();
+}
+
+static int clampi(int x, int lo, int hi) { return x < lo ? lo : x > hi ? hi : x; }
+
+// ud: field << 1 | (1: +)
+static void edit_cb(void *ud) {
+    int e = (int)(intptr_t)ud >> 1, d = ((intptr_t)ud & 1) ? 1 : -1;
+    eu_track_t *t = &s_st.t[U.sel];
+    switch (e) {
+    case E_STEPS:
+        t->steps = (uint8_t)clampi(t->steps + d, 1, EU_MAX_STEPS);
+        if (t->hits > t->steps) t->hits = t->steps;
+        if (t->rot >= t->steps) t->rot = 0;
+        break;
+    case E_HITS: t->hits = (uint8_t)clampi(t->hits + d, 0, t->steps); break;
+    case E_ROT: t->rot = (uint8_t)((t->rot + d + t->steps) % t->steps); break;
+    case E_RATE: t->rate = (uint8_t)clampi(t->rate + d, 0, EU_NRATES - 1); break;
+    case E_NOTE:
+        if (is_drum(t))
+            t->lane = (uint8_t)clampi(t->lane + d, 0, eu_drum_lanes(t->dest) - 1);
+        else
+            t->note = (uint8_t)clampi(t->note + d, 0, 127);
+        break;
+    case E_VEL: t->vel = (uint8_t)clampi(t->vel + d * 4, 1, 127); break;
+    case E_CHANCE: t->chance = (uint8_t)clampi(t->chance + d * 5, 0, 100); break;
+    default: t->gate = (uint8_t)clampi(t->gate + d * 10, 10, 100); break;
+    }
+    changed();
+    refresh_all();
+}
+
+// SETTINGS: where a track goes - OFF, MIDI OUT, then every app on the Tulip
+// that makes sound
+static void dest_cb(void *ud) {
+    eu_track_t *t = &s_st.t[(intptr_t)ud];
+    // the list: "", "midi", then the audio apps
+    const char *opts[STUDIO_MAX_MODULES + 2];
+    int n = 0, cur = 0;
+    opts[n++] = "";
+    opts[n++] = "midi";
+    for (int i = 0; i < studio_module_count(); i++) {
+        const tmod_t *m = studio_module(i);
+        if (m != &mod_euclid && (m->flags & TMOD_F_AUDIO)) opts[n++] = m->name;
+    }
+    for (int i = 0; i < n; i++)
+        if (!strcmp(opts[i], t->dest)) cur = i;
+    const char *next = opts[(cur + 1) % n];
+    snprintf(t->dest, sizeof t->dest, "%s", next);
+    if (is_drum(t)) {
+        t->ch = (uint8_t)eu_drum_default_ch(t->dest);
+        t->lane = (uint8_t)clampi(t->lane, 0, eu_drum_lanes(t->dest) - 1);
+    }
+    changed();
+    refresh_all();
+}
+
+// ud: track << 1 | (1: +)
+static void ch_cb(void *ud) {
+    eu_track_t *t = &s_st.t[(intptr_t)ud >> 1];
+    t->ch = (uint8_t)(((t->ch - 1 + (((intptr_t)ud & 1) ? 1 : 15)) % 16) + 1);
+    changed();
+    refresh_settings();
+}
+
+static void lane_cb(void *ud) {
+    int i = (int)(intptr_t)ud >> 1, d = ((intptr_t)ud & 1) ? 1 : -1;
+    eu_track_t *t = &s_st.t[i];
+    if (is_drum(t))
+        t->lane = (uint8_t)clampi(t->lane + d, 0, eu_drum_lanes(t->dest) - 1);
+    else
+        t->note = (uint8_t)clampi(t->note + d, 0, 127);
+    changed();
+    refresh_all();
+}
+
+static void page_cb(void *ud) {
+    int pg = (int)(intptr_t)ud;
+    for (int i = 0; i < 2; i++) {
+        sw_btn_set(U.page_b[i], i == pg);
+        if (i == pg)
+            lv_obj_remove_flag(U.page[i], LV_OBJ_FLAG_HIDDEN);
+        else
+            lv_obj_add_flag(U.page[i], LV_OBJ_FLAG_HIDDEN);
+    }
+    refresh_all();
+}
+
+static void play_cb(void *ud) { studio_toggle_play(); }
+
+static void bpm_cb(void *ud) {
+    int d = ud ? 1 : -1;
+    studio_set_bpm_x100((studio_bpm_x100() + 50) / 100 * 100 + d * 100);
+}
+
+static void stepper(lv_obj_t *p, int e, int x, int y) {
+    U.elabel[e] = sw_label(p, E_LABEL[e], SW_F_SMALL, SW_DIM, x, y, 128, true);
+    lv_obj_t *b = sw_btn(p, "-", x, y + 18, 38, 40, ACC, edit_cb, (void *)(intptr_t)(e << 1), SW_F_MID);
+    sw_btn_repeat(b);
+    U.ev[e] = sw_label(p, "", SW_F_LABEL, SW_TEXT, x + 38, y + 30, 52, true);
+    lv_label_set_long_mode(U.ev[e], LV_LABEL_LONG_CLIP);
+    b = sw_btn(p, "+", x + 90, y + 18, 38, 40, ACC, edit_cb, (void *)(intptr_t)(e << 1 | 1), SW_F_MID);
+    sw_btn_repeat(b);
+}
+
+static void ui_create(lv_obj_t *s) {
+    sw_label(s, "EUCLID", SW_F_BIG, SW_TEXT, 12, 8, 0, false);
+    U.play = sw_btn(s, "PLAY", 150, 8, 80, 40, SW_GREEN, play_cb, NULL, NULL);
+    sw_btn_repeat(sw_btn(s, "-", 238, 8, 40, 40, ACC, bpm_cb, NULL, SW_F_MID));
+    U.bpm = sw_label(s, "", SW_F_LABEL, SW_TEXT, 280, 20, 76, true);
+    sw_btn_repeat(sw_btn(s, "+", 358, 8, 40, 40, ACC, bpm_cb, (void *)1, SW_F_MID));
+    U.page_b[0] = sw_btn(s, "RINGS", 520, 8, 100, 40, ACC, page_cb, (void *)0, NULL);
+    U.page_b[1] = sw_btn(s, "SETTINGS", 626, 8, 110, 40, ACC, page_cb, (void *)1, NULL);
+    studio_chrome(s);
+    sw_line(s, 0, STUDIO_HDR_LINE_Y, 1024, 1);
+    lv_obj_t *p0 = U.page[0] = sw_box(s, 0, 0, 1024, 600, -1, 0);
+    lv_obj_t *p1 = U.page[1] = sw_box(s, 0, 0, 1024, 600, -1, 0);
+
+    // the rings: track 1 inside, 8 outside
+    for (int i = 0; i < EU_TRACKS; i++)
+        for (int k = 0; k < EU_MAX_STEPS; k++) U.dot[i][k] = sw_box(p0, CX, CY, DOT, DOT, 0x242424, DOT / 2);
+    for (int i = 0; i < EU_TRACKS; i++) U.lit[i] = -1;
+
+    // the tracks
+    int x = 486;
+    sw_label(p0, "TRACKS", SW_F_LABEL, SW_ORANGE, x, 66, 0, false);
+    for (int i = 0; i < EU_TRACKS; i++) {
+        int y = 90 + i * 37;
+        U.trk_b[i] = sw_btn(p0, "", x, y, 170, 32, COL[i], sel_cb, (void *)(intptr_t)i, SW_F_SMALL);
+        U.mute_b[i] = sw_btn(p0, "M", x + 176, y, 40, 32, SW_RED, mute_cb, (void *)(intptr_t)i, NULL);
+        U.sum[i] = sw_label(p0, "", SW_F_SMALL, SW_DIM, x + 224, y + 9, 300, false);
+    }
+    // the picked track
+    sw_line(p0, x, 392, 1012 - x, 1);
+    U.edit_title = sw_label(p0, "", SW_F_LABEL, ACC, x, 400, 0, false);
+    for (int e = 0; e < E_N; e++) stepper(p0, e, x + (e % 4) * 134, 422 + (e / 4) * 84);
+
+    // SETTINGS: where each track goes
+    sw_label(p1, "WHERE EACH TRACK GOES", SW_F_LABEL, SW_ORANGE, 12, 66, 0, false);
+    sw_label(p1,
+             "Tap SEND TO for: OFF, MIDI OUT, or an app on the Tulip. A drum machine plays the lane you pick, on the "
+             "channel it listens to (GinTonix: 10, Drumster9: 11 unless you changed it). A synth plays the note.",
+             SW_F_SMALL, SW_DIM, 12, 88, 1000, false);
+    sw_label(p1, "SEND TO", SW_F_SMALL, SW_DIM, 90, 132, 0, false);
+    sw_label(p1, "MIDI CHANNEL", SW_F_SMALL, SW_DIM, 352, 132, 0, false);
+    sw_label(p1, "LANE / NOTE", SW_F_SMALL, SW_DIM, 580, 132, 0, false);
+    for (int i = 0; i < EU_TRACKS; i++) {
+        int y = 152 + i * 52;
+        char t[4];
+        snprintf(t, sizeof t, "%d", i + 1);
+        lv_obj_t *n = sw_box(p1, 12, y, 60, 44, (int32_t)COL[i], 4);
+        sw_label(n, t, SW_F_MID, SW_BG, 0, 10, 60, true);
+        U.dest_b[i] = sw_btn(p1, "", 90, y, 240, 44, ACC, dest_cb, (void *)(intptr_t)i, NULL);
+        sw_btn(p1, "-", 352, y, 44, 44, ACC, ch_cb, (void *)(intptr_t)(i << 1), SW_F_MID);
+        U.ch_l[i] = sw_label(p1, "", SW_F_LABEL, SW_TEXT, 398, y + 13, 76, true);
+        sw_btn(p1, "+", 476, y, 44, 44, ACC, ch_cb, (void *)(intptr_t)(i << 1 | 1), SW_F_MID);
+        sw_btn_repeat(sw_btn(p1, "-", 580, y, 44, 44, ACC, lane_cb, (void *)(intptr_t)(i << 1), SW_F_MID));
+        U.lane_l[i] = sw_label(p1, "", SW_F_LABEL, SW_TEXT, 626, y + 13, 100, true);
+        sw_btn_repeat(sw_btn(p1, "+", 728, y, 44, 44, ACC, lane_cb, (void *)(intptr_t)(i << 1 | 1), SW_F_MID));
+    }
+    sw_label(p1, "On its own (not in the Studio), only MIDI OUT has anything to play.", SW_F_SMALL, SW_DIM, 12, 572,
+             0, false);
+    U.built = true;
+    page_cb((void *)0);
+}
+
+static void ui_poll(bool visible) {
+    if (s_dirty && studio_now_us() - s_dirty_at > 1500000) save_now();
+    if (!visible || !U.built) return;
+    studio_clock_status_t st;
+    studio_clock_status(&st);
+    if (st.playing != U.play_shown) {
+        U.play_shown = st.playing;
+        sw_btn_text(U.play, st.playing ? "STOP" : "PLAY");
+        sw_btn_set(U.play, st.playing);
+    }
+    int bpm = (int)((studio_bpm_x100() + 50) / 100);
+    if (bpm != U.bpm_shown) {
+        U.bpm_shown = bpm;
+        char b[16];
+        snprintf(b, sizeof b, "%d BPM", bpm);
+        lv_label_set_text(U.bpm, b);
+    }
+    if (lv_obj_has_flag(U.page[0], LV_OBJ_FLAG_HIDDEN)) return;
+    for (int i = 0; i < EU_TRACKS; i++) light(i, s_running ? s_shown_step[i] : -1);
+}
+
+static void init(void) {
+    eu_defaults(&s_st);
+    load();
+    eu_seq_init(&s_q);
+    for (int i = 0; i < EU_TRACKS; i++) s_shown_step[i] = -1;
+}
+
+static bool busy(void) {
+    if (s_dirty) save_now();
+    return false;
+}
+
+static cJSON *patch_save(void) { return eu_to_json(&s_st); }
+
+static void patch_load(const cJSON *o) {
+    eu_from_json(o, &s_st);
+    changed();
+    if (U.built) {
+        memset(U.drawn_sig, 0, sizeof U.drawn_sig);
+        refresh_all();
+    }
+}
+
+tmod_t mod_euclid = {
+    .name = "euclid",
+    .title = "EUCLID",
+    .blurb = "8-track Euclidean rhythms for the drum machines, synths and MIDI OUT",
+    .role = TMOD_SEQUENCER,
+    .flags = TMOD_F_CLOCKED,
+    .init = init,
+    .rt_next_due = m_next_due,
+    .rt_advance = m_advance,
+    .rt_enable = m_enable,
+    .ui_create = ui_create,
+    .ui_poll = ui_poll,
+    .busy = busy,
+    .patch_save = patch_save,
+    .patch_load = patch_load,
+};
+
+TULIP_APP(mod_euclid)

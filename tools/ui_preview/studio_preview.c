@@ -17,6 +17,7 @@
 #include "mod_seq101.h"
 #include "mod_juno.h"
 #include "mod_dx7.h"
+#include "mod_euclid.h"
 #include "s1_app.h"
 #include "d9_app.h"
 #include "platform/preview_audio.h"
@@ -150,8 +151,8 @@ int main(void) {
     hx_init();
     hx_poll = shell_ui_poll;
     static const tmod_t *const mods[] = {&mod_metroseq, &mod_gintonix, &mod_sloe, &mod_wavetron,
-                                         &mod_drumster9, &mod_seq101, &mod_dx7, &mod_juno};
-    studio_run(mods, 8);
+                                         &mod_drumster9, &mod_seq101, &mod_dx7, &mod_euclid, &mod_juno};
+    studio_run(mods, 9);
     g_cfg.shown = -1;   // start on the home page
     g_cfg.bpm_x100 = 12400;
     studio_route_set(0, 0, 2);            // TRK 1 -> SLOE
@@ -160,7 +161,7 @@ int main(void) {
     preview_set_clock(true, false, false, 0);
     hx_pump(300);
     hx_save("studio_0_home_all_off");   // the Studio starts with every app off
-    for (int i = 0; i < 8; i++) shell_set_open(i, true);
+    for (int i = 0; i < 9; i++) shell_set_open(i, true);
     hx_pump(600);
     hx_save("studio_1_home");
 
@@ -406,9 +407,31 @@ int main(void) {
     hx_pump(100);
     hx_save("dx7_2_voices");
     hx_tap(1024 - 12 - 60, 57 + 6 + 17);      // CLOSE
+    hx_pump(50);
+    hx_tap(326 + 116 + 24, 90 + 18);          // algorithm + : 23
+    hx_tap(326 + 116 + 24, 90 + 18);          // 24
+    hx_pump(50);
+    hx_save("dx7_3_algorithm");
+    hx_tap(238 + 42, 28);                     // EDIT
+    hx_pump(50);
+    hx_tap(324 + 2 * 72 + 33, 90 + 17);       // OP 3
+    hx_pump(50);
+    hx_save("dx7_4_edit");
+    hx_tap(150 + 42, 28);                     // back to VOICE
+
+    // EUCLID: the rings, playing; then where the tracks go
+    studio_show_module(7);
+    hx_pump(50);
+    hx_tap(486 + 85, 90 + 2 * 37 + 16);       // track 3
+    hx_pump(50);
+    hx_save("euclid_1_rings");
+    hx_tap(626 + 55, 28);                     // SETTINGS
+    hx_pump(50);
+    hx_save("euclid_2_settings");
+    hx_tap(520 + 50, 28);                     // RINGS
 
     // JUNO-6: the panel, then the patch browser
-    studio_show_module(7);
+    studio_show_module(8);
     hx_pump(100);
     hx_save("juno_1_panel");
     hx_tap(524 + 136 + 75, 322 + 70 + 24);    // ALL PATCHES

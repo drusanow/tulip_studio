@@ -11,8 +11,8 @@
 #include "wifi.h"
 
 #define TILE_W 236
-#define TILE_H 104
-#define GAP 16
+#define TILE_H 88
+#define GAP 10
 #define COL(i) ((i) * (TILE_W + GAP))
 
 // a tile: what it launches
@@ -108,7 +108,7 @@ static int studio_tiles(void) {
             // from /files/studio/apps, not built in: an experiment
             if (loaded) th_text(t, "LOADED", TILE_W - 66, 14, TH_DIM, &lv_font_montserrat_12);
             lv_obj_t *bl = th_text(t, e->blurb, 14, 54, TH_DIM, &lv_font_montserrat_12);
-            lv_obj_set_size(bl, TILE_W - 24, 46);
+            lv_obj_set_size(bl, TILE_W - 24, 30);   // two lines: four rows of tiles fit
             lv_label_set_long_mode(bl, LV_LABEL_LONG_WRAP);
         }
     int rows = cell <= 6 ? 2 : 2 + (cell - 6 + 3) / 4;
@@ -158,8 +158,8 @@ static void build_tiles(void) {
         name_text(t, a->info.name);
         char b[64];
         snprintf(b, sizeof b, "v%s   %lu KB", a->info.version, (unsigned long)(a->size / 1024));
-        th_text(t, b, 14, 76, TH_DIM, &lv_font_montserrat_12);
-        th_text(t, a->slot >= 0 ? "READY" : "INSTALLS FIRST", TILE_W - 120, 76,
+        th_text(t, b, 14, TILE_H - 26, TH_DIM, &lv_font_montserrat_12);
+        th_text(t, a->slot >= 0 ? "READY" : "INSTALLS FIRST", TILE_W - 120, TILE_H - 26,
                 a->slot >= 0 ? TH_GREEN : TH_ORANGE, &lv_font_montserrat_12);
         k++;
     }
@@ -173,19 +173,21 @@ void home_create(lv_obj_t *p) {
     th_title(p, "APPS", 16, 14, TH_ORANGE);
     th_text(p, "tap an app to run it on its own - or STUDIO to run them together", 96, 19, TH_DIM,
             &lv_font_montserrat_14);
-    H.grid = th_box(p, 16, 52, SCR_W - 32, 336);
+    // the tiles get the height of the screen; the transfer details sit in a
+    // strip along the bottom, so every app fits without scrolling
+    H.grid = th_box(p, 16, 52, SCR_W - 32, 420);
     lv_obj_add_flag(H.grid, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_set_scroll_dir(H.grid, LV_DIR_VER);
     H.empty = th_text(p,
                       "No apps yet.\n\nUpload studio.bin (or any app .bin) from a browser - see "
                       "TRANSFER below -\nor copy it into /files/apps.",
                       16, 120, TH_DIM, &lv_font_montserrat_16);
-    th_hline(p, 16, 398, SCR_W - 32);
-    th_title(p, "TRANSFER", 16, 412, TH_CYAN);
-    H.xfer1 = th_text(p, "", 16, 448, TH_FG, &lv_font_montserrat_16);
-    H.xfer2 = th_text(p, "", 16, 476, TH_DIM, &lv_font_montserrat_14);
-    th_text(p, "PIN", 800, 420, TH_DIM, &lv_font_montserrat_14);
-    H.pin = th_text(p, "", 800, 440, TH_ORANGE, &lv_font_montserrat_28);
+    th_hline(p, 16, 478, SCR_W - 32);
+    th_text(p, "TRANSFER", 16, 489, TH_CYAN, &lv_font_montserrat_14);
+    H.xfer1 = th_text(p, "", 116, 487, TH_FG, &lv_font_montserrat_16);
+    H.xfer2 = th_text(p, "", 16, 513, TH_DIM, &lv_font_montserrat_14);
+    th_text(p, "PIN", 820, 498, TH_DIM, &lv_font_montserrat_14);
+    H.pin = th_text(p, "", 856, 486, TH_ORANGE, &lv_font_montserrat_28);
     lv_obj_set_style_text_letter_space(H.pin, 6, 0);
 }
 
