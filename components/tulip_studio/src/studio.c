@@ -1,7 +1,10 @@
 // studio.c - the module registry, settings and note routing.
+#include <stdlib.h>
 #include <string.h>
 
+#include "cJSON.h"
 #include "esp_app_desc.h"
+#include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -210,8 +213,19 @@ bool studio_note_out(const tmod_t *m, int track, const tnote_t *n) {
 
 // --- start ---------------------------------------------------------------------------------------
 
+// cJSON makes one small allocation per value, and malloc keeps small ones in
+// internal RAM: a Studio patch (every app's state, a DX7 voice alone is 155
+// numbers) could take all of it, and the next task or queue to need some
+// failed. JSON is only ever handled by the UI task, so it lives in PSRAM.
+static void *json_malloc(size_t n) {
+    void *p = heap_caps_malloc(n, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    return p ? p : malloc(n);
+}
+
 void studio_run(const tmod_t *const *mods, int n) {
     if (n > STUDIO_MAX_MODULES) n = STUDIO_MAX_MODULES;
+    cJSON_Hooks hooks = {json_malloc, free};
+    cJSON_InitHooks(&hooks);
     tulip_app_init();       // under the launcher: a reset goes back to it
     tulip_settings_load();  // device-wide touch calibration + brightness (and NVS)
     s_files = tulip_fs_mount(false);

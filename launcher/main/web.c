@@ -105,9 +105,24 @@ static const char *rel(const char *abs) {
 
 // --- handlers ------------------------------------------------------------------
 
+// The page, in small chunks: one 30 KB send over a busy Wi-Fi link could stall
+// and leave the browser with half a page (a blank one if the cut came before
+// the styles). Never cached, so a broken copy doesn't stick.
 static esp_err_t h_index(httpd_req_t *r) {
     httpd_resp_set_type(r, "text/html; charset=utf-8");
-    return httpd_resp_send(r, index_html_start, index_html_end - index_html_start - 1);
+    httpd_resp_set_hdr(r, "Cache-Control", "no-store");
+    const char *p = index_html_start;
+    size_t left = (size_t)(index_html_end - index_html_start - 1);
+    while (left) {
+        size_t n = left < 1460 ? left : 1460;
+        if (httpd_resp_send_chunk(r, p, n) != ESP_OK) {
+            ESP_LOGW(TAG, "page send failed with %u bytes to go", (unsigned)left);
+            return ESP_FAIL;
+        }
+        p += n;
+        left -= n;
+    }
+    return httpd_resp_send_chunk(r, NULL, 0);
 }
 
 static esp_err_t h_info(httpd_req_t *r) {
@@ -289,6 +304,7 @@ bool web_start(void) {
     }
     const httpd_uri_t uris[] = {
         {"/", HTTP_GET, h_index, NULL},
+        {"/index.html", HTTP_GET, h_index, NULL},
         {"/api/info", HTTP_GET, h_info, NULL},
         {"/api/ls", HTTP_GET, h_ls, NULL},
         {"/api/file", HTTP_GET, h_get_file, NULL},

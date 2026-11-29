@@ -454,7 +454,8 @@ int main(void) {
     hx_save("studio_3_patch_saved");
     {
         char err[64] = "";
-        bool ok = studio_patch_load("PATCH 1", err, sizeof err);
+        bool ok = studio_patch_save("ALL APPS") && studio_patch_load("ALL APPS", err, sizeof err);
+        hx_pump(100);
         printf("patch load: %s %s\n", ok ? "ok" : "FAILED", err);
     }
     return 0;

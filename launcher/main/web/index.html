@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Tulip Studio file transfer</title>
+<title>Tulip Studio</title>
 <style>
   :root {
     --bg: #000; --fg: #b6b6aa; --dim: #6d6d55; --line: #48485a; --white: #fff;
@@ -73,12 +73,18 @@
   #gate input { width: 140px; font-size: 22px; letter-spacing: 8px; text-align: center; }
   .hidden { display: none !important; }
   .hint { color: var(--dim); font-size: 12px; margin-top: 6px; }
+  nav.tabs { display: flex; gap: 6px; flex-wrap: wrap; margin: 4px 0 8px; }
+  nav.tabs button { padding: 10px 16px; font-size: 13px; }
+  .panel { border: 1px solid var(--line); padding: 12px 14px; margin-top: 12px; }
+  .panel h3 { margin: 0 0 4px; color: var(--white); font-weight: 400; font-size: 16px; letter-spacing: .5px; }
+  .fw { display: flex; gap: 16px; flex-wrap: wrap; align-items: center; }
+  .big { font-size: 22px; color: var(--white); }
 </style>
 </head>
 <body>
 <header>
   <div class="logo">TULIP</div>
-  <div class="sub">file transfer</div>
+  <div class="sub">studio manager</div>
   <div class="grow"></div>
   <div class="sub" id="space"></div>
   <div class="meter"><div id="meter"></div></div>
@@ -95,11 +101,53 @@
 </div>
 
 <main id="app" class="hidden">
-  <h2>Apps</h2>
+  <nav class="tabs">
+    <button data-tab="projects" class="active">Studio projects</button>
+    <button data-tab="sounds">Sounds</button>
+    <button data-tab="firmware">Firmware</button>
+    <button data-tab="files">All files</button>
+  </nav>
+
+  <section id="t-projects">
+    <h2>Studio projects</h2>
+    <p class="hint">A Studio project (a patch) is the whole session in one file: the tempo, the apps that are on,
+      the mixer, the routing and every app's sounds and patterns. Save them on the Tulip's Studio home page;
+      here you can back them up, bring them back, rename and delete them. LOAD them on the Tulip.</p>
+    <div id="p-projects"></div>
+    <div id="p-seq101"></div>
+  </section>
+
+  <section id="t-sounds" class="hidden">
+    <h2>Sounds</h2>
+    <div id="p-wavetables"></div>
+    <div id="p-dx7"></div>
+    <div id="p-juno"></div>
+  </section>
+
+  <section id="t-firmware" class="hidden">
+    <h2>Firmware</h2>
+    <div class="panel">
+      <h3>Tulip Studio</h3>
+      <div class="fw">
+        <div><div class="big" id="fw-ver">-</div><div class="hint" id="fw-state"></div></div>
+        <button class="primary" id="fw-up">Upload a new studio.bin</button>
+        <button id="fw-launch">Start Tulip Studio</button>
+        <input type="file" id="fw-picker" accept=".bin" class="hidden">
+      </div>
+      <p class="hint">Uploading replaces <b>/apps/studio.bin</b>. The next start installs it (a few seconds,
+        the screen shows it), then every app in it runs from the start page. Your projects, sounds and
+        settings stay as they are. The launcher itself (<span id="fw-launcher"></span>) is only updated
+        over USB, with <b>tulip-full.bin</b>.</p>
+      <div id="fw-uploads"></div>
+    </div>
+    <h2>Apps</h2>
   <div class="apps" id="apps"></div>
   <p class="hint">Apps are ESP-IDF <b>.bin</b> images in <b>/apps</b>. Launching restarts the
     Tulip into the app; press HOME in the app to come back.</p>
 
+  </section>
+
+  <section id="t-files" class="hidden">
   <h2 class="cyan">Files</h2>
   <div class="row">
     <div class="crumbs grow" id="crumbs"></div>
@@ -111,6 +159,7 @@
   <div class="hint">Drag files anywhere onto this page to upload them into the folder shown.</div>
   <div id="uploads"></div>
   <table><tbody id="list"></tbody></table>
+  </section>
 </main>
 
 <div id="drop">DROP TO UPLOAD</div>
@@ -140,7 +189,15 @@ function join(dir, name) { return (dir === "/" ? "" : dir) + "/" + name; }
 
 async function api(method, path, params = {}) {
   const q = new URLSearchParams(params).toString();
-  const r = await fetch(path + (q ? "?" + q : ""), { method, headers: { "X-Tulip-Pin": pin } });
+  // the Tulip answers in well under a second; past 10 s it isn't going to
+  const ctl = new AbortController();
+  const tm = setTimeout(() => ctl.abort(), 10000);
+  let r;
+  try {
+    r = await fetch(path + (q ? "?" + q : ""), { method, headers: { "X-Tulip-Pin": pin }, signal: ctl.signal });
+  } catch (e) {
+    throw new Error(e.name === "AbortError" ? "The Tulip didn't answer - is its start page showing?" : "Can't reach the Tulip");
+  } finally { clearTimeout(tm); }
   let body = {};
   try { body = await r.json(); } catch (e) { /* non-JSON */ }
   if (r.status === 401) { showGate("Wrong PIN."); throw new Error("PIN"); }
@@ -172,6 +229,10 @@ $("pinform").onsubmit = async (e) => {
 
 async function loadInfo() {
   const info = await api("GET", "/api/info");
+  const st = info.apps.find((a) => a.name === "studio");
+  $("fw-ver").textContent = st ? "v" + st.version : "not installed";
+  $("fw-state").textContent = st ? (fmtSize(st.size) + "  -  " + (st.ready ? "installed" : "installs on its next start")) : "upload studio.bin to install it";
+  $("fw-launcher").textContent = "v" + info.launcher;
   const used = info.total - info.free;
   $("space").textContent = fmtSize(info.free) + " free";
   $("meter").style.width = (info.total ? (100 * used / info.total) : 0) + "%";
@@ -272,7 +333,7 @@ async function loadList() {
 
 async function refreshAll() {
   try {
-    await Promise.all([loadInfo(), loadList()]);
+    await Promise.all([loadInfo(), loadList(), loadPanels()]);
   } catch (err) {
     if (err.message !== "PIN") toast(err.message);
   }
@@ -333,13 +394,13 @@ $("picker").onchange = (e) => { uploadAll([...e.target.files]); e.target.value =
 
 // --- uploads: one at a time, each with its own progress bar -----------------
 
-function uploadOne(file, dir) {
+function uploadOne(file, dir, into) {
   return new Promise((resolve) => {
     const row = document.createElement("div");
     row.className = "up";
     row.innerHTML = '<div class="t"></div><div class="bar"><div></div></div>';
     row.querySelector(".t").textContent = file.name + "  (" + fmtSize(file.size) + ")";
-    $("uploads").appendChild(row);
+    (into || $("uploads")).appendChild(row);
     const bar = row.querySelector(".bar > div");
     const xhr = new XMLHttpRequest();
     xhr.open("PUT", "/api/file?" + new URLSearchParams({ path: join(dir, file.name) }));
@@ -365,6 +426,16 @@ function uploadOne(file, dir) {
 }
 
 async function uploadAll(files) {
+  if (tab !== "files") {   // dropped on a tab: into the folder it's for, by kind
+    for (const f of files) {
+      const p = PANELS.find((x) => x.tab === tab && x.accept.test(f.name));
+      if (p) { await ensureDir(p.dir); await uploadOne(f, p.dir, $(p.el).querySelector(".ups")); }
+      else if (tab === "firmware" && /\.bin$/i.test(f.name)) await uploadFirmware(f);
+      else toast(f.name + ": not a kind of file this tab takes", 5000);
+    }
+    refreshAll();
+    return;
+  }
   const dir = cwd;
   for (const f of files) await uploadOne(f, dir);
   if (files.some((f) => /\.bin$/i.test(f.name)) && !dir.startsWith("/apps"))
@@ -383,9 +454,132 @@ window.addEventListener("drop", (e) => {
   if (!$("app").classList.contains("hidden")) uploadAll([...e.dataTransfer.files]);
 });
 
+// --- tabs and the folders each one manages -----------------------------------
+
+let tab = "projects";
+for (const b of document.querySelectorAll("nav.tabs button")) {
+  b.onclick = () => {
+    tab = b.dataset.tab;
+    for (const x of document.querySelectorAll("nav.tabs button")) x.classList.toggle("active", x === b);
+    for (const id of ["projects", "sounds", "firmware", "files"]) $("t-" + id).classList.toggle("hidden", id !== tab);
+  };
+}
+
+const PANELS = [
+  { el: "p-projects", tab: "projects", dir: "/studio/patches", accept: /\.json$/i, title: "Studio projects",
+    hint: "Upload a project (.json) saved from another Tulip, or one you backed up.", rename: true, strip: ".json" },
+  { el: "p-seq101", tab: "projects", dir: "/seq101/projects", accept: /\.json$/i, title: "SEQ101 projects",
+    hint: "SEQ101's own projects (its PROJECTS page).", rename: true, strip: ".json" },
+  { el: "p-wavetables", tab: "sounds", dir: "/wavetron/wavetables", accept: /\.(wav|wt)$/i, title: "Wavetron wavetables",
+    hint: "WAV files (mono, 16-bit; a wavetable is frames of 256, 512, 1024 or 2048 samples) or .wt files. They show on Wavetron's TABLES page." },
+  { el: "p-dx7", tab: "sounds", dir: "/dx7", accept: /\.syx$/i, title: "DX7 banks",
+    hint: "DX7 sysex: a 32-voice bank (4104 bytes) or one voice (163 bytes). On the DX7: ALL VOICES - FILES. Your saved voices are in voices.json.",
+    also: /^voices\.json$/i },
+  { el: "p-juno", tab: "sounds", dir: "/juno", accept: /^presets\.json$/i, title: "JUNO-6 patches",
+    hint: "Your JUNO-6 patches, in presets.json: download it to keep them, upload one to bring them back." },
+];
+
+async function ensureDir(dir) {
+  let acc = "";
+  for (const part of dir.split("/").filter(Boolean)) {
+    acc += "/" + part;
+    try { await api("POST", "/api/mkdir", { path: acc }); } catch (e) { /* there already */ }
+  }
+}
+
+function panelShell(p) {
+  const box = $(p.el);
+  box.className = "panel";
+  box.innerHTML = '<div class="row"><h3 class="grow"></h3><button class="primary">Upload</button>' +
+    '<input type="file" multiple class="hidden"></div><div class="hint"></div><div class="ups"></div><table><tbody></tbody></table>';
+  box.querySelector("h3").textContent = p.title;
+  box.querySelector(".hint").textContent = p.hint + "  (" + p.dir + ")";
+  const pick = box.querySelector("input");
+  box.querySelector("button").onclick = () => pick.click();
+  pick.onchange = async (e) => {
+    const files = [...e.target.files];
+    e.target.value = "";
+    await ensureDir(p.dir);
+    for (const f of files) {
+      if (!p.accept.test(f.name)) { toast(f.name + ": not a kind of file this takes", 5000); continue; }
+      await uploadOne(f, p.dir, $(p.el).querySelector(".ups"));
+    }
+    loadPanel(p);
+  };
+  p.built = true;
+}
+
+async function loadPanel(p) {
+  if (!p.built) panelShell(p);
+  const tb = $(p.el).querySelector("tbody");
+  let res;
+  try { res = await api("GET", "/api/ls", { path: p.dir }); } catch (e) { res = { entries: [] }; }
+  const files = res.entries.filter((e) => !e.dir && (p.accept.test(e.name) || (p.also && p.also.test(e.name))));
+  tb.innerHTML = "";
+  if (!files.length) {
+    const td = tb.insertRow().insertCell();
+    td.className = "muted";
+    td.textContent = "None yet.";
+    return;
+  }
+  files.sort((a, b) => a.name.localeCompare(b.name));
+  for (const e of files) {
+    const path = p.dir + "/" + e.name;
+    const tr = tb.insertRow();
+    const n = tr.insertCell();
+    n.className = "name";
+    n.textContent = p.strip && e.name.toLowerCase().endsWith(p.strip) ? e.name.slice(0, -p.strip.length) : e.name;
+    const m = tr.insertCell();
+    m.className = "meta";
+    m.textContent = fmtSize(e.size);
+    const act = tr.insertCell();
+    act.className = "act";
+    const add = (label, fn, cls) => {
+      const b = document.createElement("button");
+      b.textContent = label;
+      if (cls) b.className = cls;
+      b.onclick = fn;
+      act.appendChild(b);
+    };
+    add("Download", () => download(path));
+    if (p.rename) add("Rename", async () => {
+      const old = e.name.slice(0, -(p.strip || "").length);
+      const to = prompt("New name", old);
+      if (!to || to === old) return;
+      try { await api("POST", "/api/mv", { from: path, to: p.dir + "/" + to + (p.strip || "") }); loadPanel(p); }
+      catch (err) { toast(err.message); }
+    });
+    add("Delete", async () => {
+      if (!confirm('Delete "' + e.name + '" from the Tulip?')) return;
+      try { await api("POST", "/api/rm", { path }); loadPanel(p); } catch (err) { toast(err.message); }
+    }, "danger");
+  }
+}
+
+function loadPanels() { return Promise.all(PANELS.map(loadPanel)); }
+
+// firmware: studio.bin into /apps, then start it
+function uploadFirmware(f) {
+  if (!/\.bin$/i.test(f.name)) { toast("That isn't a .bin firmware file"); return Promise.resolve(false); }
+  const named = f.name.toLowerCase() === "studio.bin" ? f : new File([f], "studio.bin");
+  return uploadOne(named, "/apps", $("fw-uploads")).then((ok) => { loadInfo().catch(() => {}); return ok; });
+}
+$("fw-up").onclick = () => $("fw-picker").click();
+$("fw-picker").onchange = async (e) => {
+  const f = e.target.files[0];
+  e.target.value = "";
+  if (f && confirm("Replace Tulip Studio with " + f.name + " (" + fmtSize(f.size) + ")?")) {
+    if (await uploadFirmware(f)) toast("Uploaded. Start Tulip Studio to install it.", 8000);
+  }
+};
+$("fw-launch").onclick = () => launch("/apps/studio.bin", "Tulip Studio");
+
 // --- start ----------------------------------------------------------------------
 if (pin) {
+  showGate("Connecting to the Tulip ...");
+  $("pin").value = pin;
   api("GET", "/api/info").then(() => {
+    $("gate").classList.add("hidden");
     $("app").classList.remove("hidden");
     refreshAll();
   }).catch((e) => { if (e.message !== "PIN") showGate(e.message); });

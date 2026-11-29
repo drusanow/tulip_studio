@@ -139,17 +139,36 @@ static void dx_path(char *out, int len, const char *file) {
     snprintf(out, len, "%s/dx7/%s", root ? root : "/nonexistent", file);
 }
 
+// a voice in a file: its 155 bytes as hex (one JSON value, not 155)
 static cJSON *voice_json(const dx_voice_t *v) {
-    int n[DX_VOICE_LEN];
-    for (int i = 0; i < DX_VOICE_LEN; i++) n[i] = v->d[i];
-    return cJSON_CreateIntArray(n, DX_VOICE_LEN);
+    char hex[DX_VOICE_LEN * 2 + 1];
+    for (int i = 0; i < DX_VOICE_LEN; i++) snprintf(hex + 2 * i, 3, "%02x", v->d[i]);
+    return cJSON_CreateString(hex);
 }
 
+static int hexval(char c) {
+    return c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1;
+}
+
+// hex, or the list of numbers older files have
 static bool voice_from(const cJSON *a, dx_voice_t *v) {
-    if (!cJSON_IsArray(a) || cJSON_GetArraySize(a) < DX_VOICE_LEN) return false;
-    for (int i = 0; i < DX_VOICE_LEN; i++) {
-        const cJSON *x = cJSON_GetArrayItem(a, i);
-        v->d[i] = cJSON_IsNumber(x) && x->valueint >= 0 && x->valueint < 128 ? (uint8_t)x->valueint : 0;
+    if (cJSON_IsString(a)) {
+        const char *h = a->valuestring;
+        if (strlen(h) < DX_VOICE_LEN * 2) return false;
+        for (int i = 0; i < DX_VOICE_LEN; i++) {
+            int hi = hexval(h[2 * i]), lo = hexval(h[2 * i + 1]);
+            if (hi < 0 || lo < 0) return false;
+            v->d[i] = (uint8_t)(hi << 4 | lo);
+        }
+    } else if (cJSON_IsArray(a) && cJSON_GetArraySize(a) >= DX_VOICE_LEN) {
+        int i = 0;
+        const cJSON *x;
+        cJSON_ArrayForEach(x, a) {
+            if (i >= DX_VOICE_LEN) break;
+            v->d[i++] = cJSON_IsNumber(x) && x->valueint >= 0 && x->valueint < 128 ? (uint8_t)x->valueint : 0;
+        }
+    } else {
+        return false;
     }
     dx_sanitise(v);
     return true;

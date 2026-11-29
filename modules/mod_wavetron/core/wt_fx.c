@@ -85,8 +85,8 @@ bool wt_fx_init(wt_fx_t *f) {
 
 void wt_fx_clear(wt_fx_t *f) {
     for (int c = 0; c < 2; c++) {
-        memset(f->ch_buf[c], 0, WT_FX_CH_MAX * sizeof(float));
-        memset(f->ec_buf[c], 0, WT_FX_ECHO_MAX * sizeof(int16_t));
+        if (f->ch_buf[c]) memset(f->ch_buf[c], 0, WT_FX_CH_MAX * sizeof(float));
+        if (f->ec_buf[c]) memset(f->ec_buf[c], 0, WT_FX_ECHO_MAX * sizeof(int16_t));
         f->ec_lp[c] = f->ec_hp[c] = 0;
         for (int b = 0; b < 3; b++) f->eq[b].z1[c] = f->eq[b].z2[c] = 0;
     }
@@ -220,9 +220,9 @@ void wt_fx_process(wt_fx_t *f, float *l, float *r, int n) {
                 l[i] = bq_run(&f->eq[b], 0, l[i]);
                 r[i] = bq_run(&f->eq[b], 1, r[i]);
             }
-    if (f->ch_lvl > 0.001f) chorus(f, l, r, n);
+    if (f->ch_lvl > 0.001f && f->ch_buf[1]) chorus(f, l, r, n);   // (no buffer: out of memory at start)
     // echo and reverb run while their level is up; their lines keep the
     // tail so that turning one down lets it ring out
-    if (f->ec_lvl > 0.001f) echo(f, l, r, n);
-    if (f->rv_lvl > 0.001f) reverb(f, l, r, n);
+    if (f->ec_lvl > 0.001f && f->ec_buf[1]) echo(f, l, r, n);
+    if (f->rv_lvl > 0.001f && f->rev.line[0]) reverb(f, l, r, n);
 }
