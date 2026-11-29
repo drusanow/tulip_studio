@@ -1,5 +1,8 @@
 # GinTonix in C
 
+**GinTonix was created by Bert Pauzé**, as open source for the AMYboard and the Tulip
+Creative Computer. This is its port to Tulip Studio.
+
 A native port of `reference/gintonix/gintonix.py`, the Microtonic-style drum machine
 for the Tulip, as a Tulip Studio app (role: **DRUMS**). It runs with no MicroPython or
 AMY, in two ways:

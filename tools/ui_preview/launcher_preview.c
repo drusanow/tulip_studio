@@ -97,7 +97,7 @@ bool apps_launch_as(const char *path, const char *mode, const char *title) { ret
 bool apps_read_manifest(const char *path, app_manifest_t *m) {
     static const app_manifest_entry_t E[] = {
         {"metroseq", "METROSEQ", APP_ROLE_SEQUENCER, {0}, "Metropolix-style 2-track sequencer: gate + 1 V/oct on the Mabee DACs"},
-        {"gintonix", "GINTONIX", APP_ROLE_DRUMS, {0}, "Microtonic-style drum machine: 8 synth drums, 12 patterns, morph, fills"},
+        {"gintonix", "GINTONIX", APP_ROLE_DRUMS, {0}, "Bert Pauze's Microtonic-style drum machine: 8 synth drums, patterns, morph"},
         {"sloe", "SLOE", APP_ROLE_SYNTH, {0}, "Subtractive synth: 2 oscillators, filter, 6 voices or mono with glide"},
         {"wavetron", "WAVETRON", APP_ROLE_SYNTH, {0}, "Dual wavetable synth: 4 voices, unison, a mod matrix, effects"},
         {"drumster9", "DRUMSTER9", APP_ROLE_DRUMS, {0}, "32-step sample drum machine: 7 Gamma 9001 kits, A-J patterns, 4 FX buses"},
@@ -251,3 +251,4 @@ int main(void) {
     hx_save("launcher_9_installing");
     return 0;
 }
+char g_start_fail[256];   // (launcher/main/main.c on the device)

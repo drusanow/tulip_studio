@@ -255,6 +255,9 @@ void studio_run(const tmod_t *const *mods, int n) {
 
     cfg_load();
 
+    // how far the start gets, for the launcher to see if it fails
+    tulip_start_mark(g_single[0] ? g_single : "studio", "init");
+
     // on its own, the app starts now; in the Studio, every app is off
     // until it's switched on
     if (n == 1) {
@@ -268,6 +271,7 @@ void studio_run(const tmod_t *const *mods, int n) {
     while (!rt_ready()) vTaskDelay(pdMS_TO_TICKS(5));
     audio_start();
     // core 0: panel + LVGL + every app's UI
+    tulip_start_mark(g_single[0] ? g_single : "studio", "ui");
     tulip_display_start(&(tulip_display_cfg_t){
         .core = 0, .priority = 4, .ui_create = shell_ui_create, .ui_poll = shell_ui_poll});
     if (n == 1)

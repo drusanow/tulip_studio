@@ -63,7 +63,7 @@ tried on a Tulip).
     lane.
 * **[GinTonix](docs/GINTONIX.md)**: a port of
   [`reference/gintonix/gintonix.py`](reference/gintonix/gintonix.py), the
-  Microtonic-style drum machine.
+  Microtonic-style drum machine **created by Bert Pauzé** as open source for the AMYboard.
   * 8 synth drums, 12 patterns, morph, fills, the kit bank.
   * Native DSP, sample-accurate on the master clock.
   * Your Python kit and bank files load as they are.
@@ -121,6 +121,13 @@ tried on a Tulip).
 | ![euclid](docs/img/euclid_1_rings.png) | ![dx7 edit](docs/img/dx7_4_edit.png) |
 
 *(Device screens are rendered from the real UI code by `tools/ui_preview`.)*
+
+## Credits
+
+* **GinTonix** was created by **Bert Pauzé** as open source for the AMYboard / Tulip; it
+  is ported to Tulip Studio here.
+* **AMY** (Brian Whitman and Daniel PW Ellis, MIT licence): the JUNO-6 and DX7 patches,
+  their curves and the reverb, and the Gamma 9001 drum samples.
 
 What changed in each version: **[docs/RELEASES.md](docs/RELEASES.md)**.
 

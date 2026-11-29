@@ -6,6 +6,27 @@
 
 #include "gx_ui_int.h"
 
+// The credit. The built-in fonts are ASCII only, so the acute on Pauzé's e
+// is drawn as a short line over it.
+static void credit(lv_obj_t *g, int x, int y) {
+    static const char pre[] = "GinTonix was created by Bert Pauz";
+    sw_label(g, "GinTonix was created by Bert Pauze as open source for the AMYboard / Tulip, and ported to "
+                "Tulip Studio.",
+             F_LABEL, C_DIM, x, y, 0, false);
+    lv_point_t sz, e;
+    lv_text_get_size(&sz, pre, F_LABEL, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+    lv_text_get_size(&e, "e", F_LABEL, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+    static lv_point_precise_t acute[2];
+    int base = (int)lv_font_get_line_height(F_LABEL) - (int)F_LABEL->base_line;   // the baseline
+    int cx = x + sz.x + e.x / 2;
+    acute[0] = (lv_point_precise_t){cx - 4, y + base - 9};
+    acute[1] = (lv_point_precise_t){cx - 1, y + base - 12};
+    lv_obj_t *a = lv_line_create(g);
+    lv_line_set_points(a, acute, 2);
+    lv_obj_set_style_line_width(a, 1, 0);
+    lv_obj_set_style_line_color(a, sw_c(C_DIM), 0);
+}
+
 static struct {
     lv_obj_t *msg, *only_b;
     bool only;
@@ -318,4 +339,5 @@ void tools_page_create(lv_obj_t *g) {
              "randomize one end-point of all 8 sounds; UNDO undoes it.",
              F_LABEL, C_DIM, 12, 410, 1000, false);
     lv_label_set_long_mode(lv_obj_get_child(g, -1), LV_LABEL_LONG_WRAP);
+    credit(g, 12, 490);
 }

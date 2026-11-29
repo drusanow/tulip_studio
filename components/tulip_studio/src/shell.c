@@ -801,6 +801,17 @@ static void audio_banner(void) {
 }
 
 void shell_ui_poll(void) {
+    // running for 3 s: the start went fine (the launcher stops watching it)
+    static int64_t up_since;
+    if (up_since >= 0) {
+        int64_t now = studio_now_us();
+        if (!up_since)
+            up_since = now;
+        else if (now - up_since > 3000000) {
+            tulip_start_mark(g_single[0] ? g_single : "studio", "ok");
+            up_since = -1;
+        }
+    }
     audio_banner();
     for (int i = 0; i < g_nmods; i++)
         if (s_scr[i] && g_mods[i]->ui_poll) g_mods[i]->ui_poll(s_cur == i);

@@ -48,6 +48,7 @@ void tulip_settings_load(void) {}
 bool tulip_under_launcher(void) { return true; }
 void tulip_exit_to_launcher(void) {}
 void tulip_app_init(void) {}
+void tulip_start_mark(const char *app, const char *stage) { (void)app, (void)stage; }
 bool tulip_fs_mount(bool f) {
     mkdir("files", 0777);
     return true;

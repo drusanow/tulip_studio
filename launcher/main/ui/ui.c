@@ -288,6 +288,12 @@ void ui_poll(void) {
         B.box = NULL;
         build();
     }
+    // the last app start failed twice: say so, once
+    extern char g_start_fail[256];
+    if (g_start_fail[0] && !dlg_open()) {
+        dlg_confirm("APP DIDN'T START", g_start_fail, "OK", false, NULL, NULL);
+        g_start_fail[0] = 0;
+    }
     tulip_touchcal_poll();
     install_overlay();
     autostart_poll();
