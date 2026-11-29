@@ -1,10 +1,12 @@
 // eu_mod.c - EUCLID as a Studio module: 8 Euclidean tracks on the master
 // clock's timeline, each sent to a synth, a drum machine's lane or MIDI OUT;
 // the rings, the track editor and the SETTINGS page.
+#include <dirent.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -121,6 +123,42 @@ static void state_path(char *out, int n) {
     snprintf(out, n, "%s/euclid/euclid.json", root ? root : "/nonexistent");
 }
 
+// the tracks as JSON to p (false if it couldn't be written)
+static bool write_state(const char *p) {
+    cJSON *o = eu_to_json(&s_st);
+    char *txt = cJSON_PrintUnformatted(o);
+    cJSON_Delete(o);
+    FILE *f = txt ? fopen(p, "w") : NULL;
+    bool ok = f && fputs(txt, f) >= 0;
+    if (f) ok = fclose(f) == 0 && ok;
+    cJSON_free(txt);
+    return ok;
+}
+
+// p into the tracks (keys it lacks keep their values); false if unreadable
+static bool read_state(const char *p) {
+    FILE *f = fopen(p, "rb");
+    if (!f) return false;
+    fseek(f, 0, SEEK_END);
+    long n = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    char *buf = n > 0 && n < 64 * 1024 ? malloc((size_t)n + 1) : NULL;
+    bool ok = false;
+    if (buf && fread(buf, 1, (size_t)n, f) == (size_t)n) {
+        buf[n] = 0;
+        cJSON *o = cJSON_Parse(buf);
+        if (o) {
+            eu_from_json(o, &s_st);
+            ok = true;
+        }
+        cJSON_Delete(o);
+    }
+    free(buf);
+    fclose(f);
+    return ok;
+}
+
+// the last session, kept as a backup (EUCLID starts from its starter beat)
 static void save_now(void) {
     s_dirty = false;
     const char *root = studio_files_root();
@@ -129,34 +167,68 @@ static void save_now(void) {
     snprintf(p, sizeof p, "%s/euclid", root);
     mkdir(p, 0775);
     state_path(p, sizeof p);
-    cJSON *o = eu_to_json(&s_st);
-    char *txt = cJSON_PrintUnformatted(o);
-    cJSON_Delete(o);
-    FILE *f = txt ? fopen(p, "w") : NULL;
-    if (f) {
-        fputs(txt, f);
-        fclose(f);
-    }
-    cJSON_free(txt);
+    write_state(p);
 }
 
-static void load(void) {
-    char p[80];
-    state_path(p, sizeof p);
-    FILE *f = fopen(p, "rb");
-    if (!f) return;
-    fseek(f, 0, SEEK_END);
-    long n = ftell(f);
-    fseek(f, 0, SEEK_SET);
-    char *buf = n > 0 && n < 64 * 1024 ? malloc((size_t)n + 1) : NULL;
-    if (buf && fread(buf, 1, (size_t)n, f) == (size_t)n) {
-        buf[n] = 0;
-        cJSON *o = cJSON_Parse(buf);
-        if (o) eu_from_json(o, &s_st);
-        cJSON_Delete(o);
+// --- projects: /files/euclid/projects/<name>.json, all 8 tracks ---------------------------
+
+#define EU_PROJ_NAME 24
+#define EU_MAX_PROJ 16
+
+static void proj_path(char *out, int n, const char *name) {
+    const char *root = studio_files_root();
+    snprintf(out, n, "%s/euclid/projects/%s%s", root ? root : "/nonexistent", name, name[0] ? ".json" : "");
+}
+
+static int cmp_name(const void *a, const void *b) { return strcasecmp((const char *)a, (const char *)b); }
+
+static int proj_list(char (*names)[EU_PROJ_NAME + 1], int max) {
+    char p[96];
+    proj_path(p, sizeof p, "");
+    DIR *d = opendir(p);
+    if (!d) return 0;
+    int n = 0;
+    struct dirent *e;
+    while ((e = readdir(d)) && n < max) {
+        size_t l = strlen(e->d_name);
+        if (l < 6 || l - 5 > EU_PROJ_NAME || strcmp(e->d_name + l - 5, ".json")) continue;
+        snprintf(names[n], EU_PROJ_NAME + 1, "%.*s", (int)(l - 5), e->d_name);
+        n++;
     }
-    free(buf);
-    fclose(f);
+    closedir(d);
+    qsort(names, (size_t)n, sizeof names[0], cmp_name);
+    return n;
+}
+
+static bool proj_save(const char *name) {
+    const char *root = studio_files_root();
+    if (!root || !name[0]) return false;
+    char p[112];
+    snprintf(p, sizeof p, "%s/euclid", root);
+    mkdir(p, 0775);
+    snprintf(p, sizeof p, "%s/euclid/projects", root);
+    mkdir(p, 0775);
+    proj_path(p, sizeof p, name);
+    return write_state(p);
+}
+
+static bool proj_load(const char *name) {
+    char p[112];
+    proj_path(p, sizeof p, name);
+    static eu_state_t keep;
+    keep = s_st;
+    if (!read_state(p)) {
+        s_st = keep;
+        return false;
+    }
+    changed();
+    return true;
+}
+
+static bool proj_delete(const char *name) {
+    char p[112];
+    proj_path(p, sizeof p, name);
+    return unlink(p) == 0;
 }
 
 // --- UI ---------------------------------------------------------------------------------------
@@ -170,7 +242,7 @@ enum { E_STEPS, E_HITS, E_ROT, E_RATE, E_NOTE, E_VEL, E_CHANCE, E_GATE, E_N };
 static const char *const E_LABEL[E_N] = {"STEPS", "HITS", "ROTATE", "RATE", "NOTE", "VELOCITY", "CHANCE", "GATE"};
 
 static struct {
-    lv_obj_t *page[2], *page_b[2], *play, *bpm;
+    lv_obj_t *page[3], *page_b[3], *play, *bpm;
     lv_obj_t *rings;
     lv_obj_t *trk_b[EU_TRACKS], *mute_b[EU_TRACKS], *sum[EU_TRACKS];
     lv_obj_t *ev[E_N], *elabel[E_N], *edit_title;
@@ -472,9 +544,146 @@ static void lane_cb(void *ud) {
     refresh_all();
 }
 
+// --- PROJECTS: all 8 tracks under a name (as SEQ101's) ---------------------------------------
+
+#define PJ_N 16
+#define PJ_Y 100
+#define PJ_DY 50
+
+static struct {
+    lv_obj_t *item[PJ_N], *del, *msg, *empty;
+    char names[EU_MAX_PROJ][EU_PROJ_NAME + 1];
+    int n, sel;
+    bool armed;
+    char cur[EU_PROJ_NAME + 1];   // the one loaded / saved last
+} PJ = {.sel = -1};
+
+static void pj_say(const char *t) { lv_label_set_text(PJ.msg, t); }
+
+static void pj_disarm(void) {
+    PJ.armed = false;
+    sw_btn_text(PJ.del, "DELETE");
+    sw_btn_set(PJ.del, false);
+}
+
+static void pj_refresh(void) {
+    PJ.n = proj_list(PJ.names, EU_MAX_PROJ);
+    if (PJ.sel >= PJ.n) PJ.sel = -1;
+    if (PJ.sel < 0 && PJ.cur[0])
+        for (int i = 0; i < PJ.n; i++)
+            if (!strcmp(PJ.names[i], PJ.cur)) PJ.sel = i;
+    for (int i = 0; i < PJ_N; i++) {
+        if (i >= PJ.n) {
+            lv_obj_add_flag(PJ.item[i], LV_OBJ_FLAG_HIDDEN);
+            continue;
+        }
+        lv_obj_remove_flag(PJ.item[i], LV_OBJ_FLAG_HIDDEN);
+        sw_btn_text(PJ.item[i], PJ.names[i]);
+        sw_btn_set(PJ.item[i], i == PJ.sel);
+    }
+    if (PJ.n)
+        lv_obj_add_flag(PJ.empty, LV_OBJ_FLAG_HIDDEN);
+    else
+        lv_obj_remove_flag(PJ.empty, LV_OBJ_FLAG_HIDDEN);
+}
+
+static void pj_item_cb(void *ud) {
+    pj_disarm();
+    PJ.sel = (int)(intptr_t)ud;
+    pj_refresh();
+}
+
+static void pj_saved(const char *name, void *ud) {
+    char nm[EU_PROJ_NAME + 1];
+    snprintf(nm, sizeof nm, "%s", name);
+    for (char *c = nm; *c; c++)   // a file name: no folders
+        if (*c == '/' || *c == '\\' || *c == ':') *c = '-';
+    char t[64];
+    if (proj_save(nm)) {
+        snprintf(PJ.cur, sizeof PJ.cur, "%s", nm);
+        PJ.sel = -1;
+        snprintf(t, sizeof t, "saved %s", nm);
+    } else {
+        snprintf(t, sizeof t, "couldn't write the file");
+    }
+    pj_refresh();
+    pj_say(t);
+}
+
+static void pj_save_as_cb(void *ud) {
+    pj_disarm();
+    char def[EU_PROJ_NAME + 1];
+    if (PJ.cur[0])
+        snprintf(def, sizeof def, "%s", PJ.cur);
+    else
+        snprintf(def, sizeof def, "Rhythm %d", PJ.n + 1);
+    sw_text_entry("SAVE EUCLID PROJECT", def, EU_PROJ_NAME, ACC, pj_saved, NULL);
+}
+
+static void pj_save_cb(void *ud) {
+    pj_disarm();
+    if (PJ.sel < 0) return pj_save_as_cb(NULL);
+    char nm[EU_PROJ_NAME + 1];
+    snprintf(nm, sizeof nm, "%s", PJ.names[PJ.sel]);
+    pj_saved(nm, NULL);
+}
+
+static void pj_load_cb(void *ud) {
+    pj_disarm();
+    if (PJ.sel < 0) return pj_say("pick a project first");
+    char t[64];
+    if (proj_load(PJ.names[PJ.sel])) {
+        snprintf(PJ.cur, sizeof PJ.cur, "%s", PJ.names[PJ.sel]);
+        memset(U.drawn_sig, 0, sizeof U.drawn_sig);
+        refresh_all();
+        snprintf(t, sizeof t, "loaded %s", PJ.cur);
+    } else {
+        snprintf(t, sizeof t, "couldn't read %s", PJ.names[PJ.sel]);
+    }
+    pj_say(t);
+}
+
+static void pj_del_cb(void *ud) {
+    if (PJ.sel < 0) return pj_say("pick a project first");
+    if (!PJ.armed) {   // tap twice
+        PJ.armed = true;
+        sw_btn_text(PJ.del, "SURE?");
+        sw_btn_set(PJ.del, true);
+        return;
+    }
+    pj_disarm();
+    char t[64];
+    snprintf(t, sizeof t, proj_delete(PJ.names[PJ.sel]) ? "deleted %s" : "couldn't delete %s", PJ.names[PJ.sel]);
+    if (!strcmp(PJ.cur, PJ.names[PJ.sel])) PJ.cur[0] = 0;
+    PJ.sel = -1;
+    pj_refresh();
+    pj_say(t);
+}
+
+static void pj_create(lv_obj_t *p) {
+    sw_label(p, "PROJECTS", SW_F_LABEL, SW_ORANGE, 12, 66, 0, false);
+    sw_label(p, "all 8 tracks - their rhythms, rates, notes and where they go - under a name, in "
+                "/files/euclid/projects",
+             SW_F_SMALL, SW_DIM, 110, 68, 0, false);
+    for (int i = 0; i < PJ_N; i++)
+        PJ.item[i] = sw_btn(p, "", 12 + (i / 8) * 336, PJ_Y + (i % 8) * PJ_DY, 330, 44, ACC, pj_item_cb,
+                            (void *)(intptr_t)i, NULL);
+    PJ.empty = sw_label(p, "No projects yet. SAVE AS... keeps what you have under a name.", SW_F_LABEL, SW_DIM,
+                        12, PJ_Y + 10, 640, false);
+    const int x = 700;
+    sw_btn(p, "LOAD", x, PJ_Y, 150, 48, ACC, pj_load_cb, NULL, NULL);
+    sw_btn(p, "SAVE", x + 158, PJ_Y, 150, 48, ACC, pj_save_cb, NULL, NULL);
+    sw_btn(p, "SAVE AS...", x, PJ_Y + 56, 308, 48, ACC, pj_save_as_cb, NULL, NULL);
+    PJ.del = sw_btn(p, "DELETE", x, PJ_Y + 112, 308, 48, SW_RED, pj_del_cb, NULL, NULL);
+    PJ.msg = sw_label(p, "", SW_F_LABEL, SW_TEXT, x, PJ_Y + 176, 308, false);
+    sw_label(p, "LOAD replaces all 8 tracks (it plays on, in time).\nSAVE writes over the picked one;\n"
+                "SAVE AS... asks for a name.\nDELETE: tap twice.\n\nEUCLID starts from its starter beat.",
+             SW_F_SMALL, SW_DIM, x, PJ_Y + 210, 308, false);
+}
+
 static void page_cb(void *ud) {
     int pg = (int)(intptr_t)ud;
-    for (int i = 0; i < 2; i++) {
+    for (int i = 0; i < 3; i++) {
         sw_btn_set(U.page_b[i], i == pg);
         if (i == pg)
             lv_obj_remove_flag(U.page[i], LV_OBJ_FLAG_HIDDEN);
@@ -482,6 +691,7 @@ static void page_cb(void *ud) {
             lv_obj_add_flag(U.page[i], LV_OBJ_FLAG_HIDDEN);
     }
     refresh_all();
+    if (pg == 2) pj_refresh();
 }
 
 static void play_cb(void *ud) { studio_toggle_play(); }
@@ -509,10 +719,13 @@ static void ui_create(lv_obj_t *s) {
     sw_btn_repeat(sw_btn(s, "+", 358, 8, 40, 40, ACC, bpm_cb, (void *)1, SW_F_MID));
     U.page_b[0] = sw_btn(s, "RINGS", 520, 8, 100, 40, ACC, page_cb, (void *)0, NULL);
     U.page_b[1] = sw_btn(s, "SETTINGS", 626, 8, 110, 40, ACC, page_cb, (void *)1, NULL);
+    U.page_b[2] = sw_btn(s, "PROJECTS", 742, 8, 110, 40, ACC, page_cb, (void *)2, NULL);
     studio_chrome(s);
     sw_line(s, 0, STUDIO_HDR_LINE_Y, 1024, 1);
     lv_obj_t *p0 = U.page[0] = sw_box(s, 0, 0, 1024, 600, -1, 0);
     lv_obj_t *p1 = U.page[1] = sw_box(s, 0, 0, 1024, 600, -1, 0);
+    U.page[2] = sw_box(s, 0, 0, 1024, 600, -1, 0);
+    pj_create(U.page[2]);
 
     // the rings: track 1 inside, 8 outside
     U.rings = sw_box(p0, CX - RING_R, CY - RING_R, 2 * RING_R, 2 * RING_R, -1, 0);
@@ -584,8 +797,7 @@ static void ui_poll(bool visible) {
 }
 
 static void init(void) {
-    eu_defaults(&s_st);
-    load();
+    eu_defaults(&s_st);   // the starter beat: projects are on the PROJECTS page
     eu_seq_init(&s_q);
     for (int i = 0; i < EU_TRACKS; i++) s_shown_step[i] = -1;
 }

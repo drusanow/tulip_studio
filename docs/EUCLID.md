@@ -9,6 +9,8 @@ each track plays a drum machine's lane, a synth, or MIDI OUT.
 | RINGS | SETTINGS |
 |---|---|
 | ![rings](img/euclid_1_rings.png) | ![settings](img/euclid_2_settings.png) |
+| **PROJECTS** | |
+| ![projects](img/euclid_3_projects.png) | |
 
 ## RINGS
 
@@ -42,8 +44,9 @@ For each track:
 A synth gets each track as one voice, like a routed sequencer track. On its own (not in
 the Studio) only MIDI OUT has anything to play.
 
-The tracks are kept in `/files/euclid/euclid.json` a moment after a change, and in a
-Studio patch.
+EUCLID starts from its starter beat. Keep your rhythms on the **PROJECTS** page (as
+SEQ101's: LOAD, SAVE, SAVE AS..., DELETE with two taps), in `/files/euclid/projects`, or in
+a Studio patch. The last session is also kept in `/files/euclid/euclid.json`, as a backup.
 
 ## How it is made
 

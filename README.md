@@ -55,6 +55,7 @@ tried on a Tulip).
   It is a Metropolix-style two-track CV sequencer driving Makerfabs Mabee (GP8413) DACs,
   with rock-solid timing. Design and verification are in
   **[docs/INVESTIGATION.md](docs/INVESTIGATION.md)**.
+  * It starts on its starter pattern with no preset picked: tap a preset to play it.
   * 10 presets under the tracks. They save themselves as you edit, and a new one comes
     in on the next bar, in time with the other apps (SET → Preset switch: BAR, 2 BARS,
     4 BARS or TRK 1 END; [§9](docs/INVESTIGATION.md#9-follow-up-presets-on-the-seq-page-range-midi-out)).

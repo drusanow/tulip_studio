@@ -461,6 +461,9 @@ int main(void) {
     hx_tap(626 + 55, 28);                     // SETTINGS
     hx_pump(50);
     hx_save("euclid_2_settings");
+    hx_tap(742 + 55, 28);                     // PROJECTS
+    hx_pump(50);
+    hx_save("euclid_3_projects");
     hx_tap(520 + 50, 28);                     // RINGS
 
     // JUNO-6: the panel, then the patch browser

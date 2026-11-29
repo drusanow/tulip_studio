@@ -213,12 +213,6 @@ static void save_now(void) {
     write_state(p);
 }
 
-static void load(void) {
-    char p[96];
-    path(p, sizeof p, "state.json");
-    read_state(p);
-}
-
 // --- projects: /files/seq101/projects/<name>.json, the whole state -----------------------
 
 static void proj_path(char *out, int n, const char *name) {
@@ -278,9 +272,10 @@ bool s1_proj_delete(const char *name) {
 
 // --- module ------------------------------------------------------------------------------------
 
+// Starts from the starter project; the last session is in state.json (a
+// backup), your projects on the PROJECTS page.
 static void init(void) {
     s1_defaults(&g_s1);
-    load();
     s1_seq_init(&s_q);
 }
 

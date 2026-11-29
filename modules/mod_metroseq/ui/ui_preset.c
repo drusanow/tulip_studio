@@ -141,18 +141,12 @@ void preset_after_load(void) {
     paint();
 }
 
+// At start: the starter pattern, with no preset picked - so editing it never
+// writes over one of the 10. Tap a preset to play it (an empty one takes a
+// copy of what's playing, as always).
 void preset_init(void) {
-    static pattern_t p;
-    int cur = storage_cur_preset();
-    if (cur < 0) cur = 0;
-    if (storage_preset_get(cur, &p)) {
-        p.bpm = g_pat.bpm;   // the tempo is the Studio's
-        pat_store(&p);
-    } else {
-        pat_load(&p);        // first start: the default pattern is preset 1
-        storage_preset_save(cur, &p);
-    }
-    adopt(cur);
+    P.cur = -1;
+    P.pending = -1;
     P.swaps = pat_swap_count();
 }
 
