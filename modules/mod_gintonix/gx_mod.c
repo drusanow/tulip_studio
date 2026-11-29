@@ -1,5 +1,8 @@
 // gx_mod.c - GinTonix as a Studio module: audio, MIDI, settings.
 //
+// GinTonix was created by Bert Pauzé as open source for the AMYboard / Tulip
+// (reference/gintonix); this is its port to Tulip Studio.
+//
 // Audio (core 1, audio task): each 1.1 ms block asks the pattern player
 // which hits sound in it - from the master clock's timeline, so the drums
 // sit exactly on the grid metroseq's gates use - starts them at their
@@ -335,7 +338,7 @@ static void m_midi_desc(char *b, int n) {
 tmod_t mod_gintonix = {
     .name = "gintonix",
     .title = "GINTONIX",
-    .blurb = "Microtonic-style drum machine: 8 synth drums, 12 patterns, morph, fills",
+    .blurb = "Bert Pauze's Microtonic-style drum machine: 8 synth drums, patterns, morph",   // (Pauzé: the tiles' fonts are ASCII)
     .role = TMOD_DRUMS,
     .flags = TMOD_F_AUDIO | TMOD_F_CLOCKED,
     .init = m_init,
