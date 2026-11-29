@@ -115,6 +115,7 @@
       here you can back them up, bring them back, rename and delete them. LOAD them on the Tulip.</p>
     <div id="p-projects"></div>
     <div id="p-seq101"></div>
+    <div id="p-euclid"></div>
   </section>
 
   <section id="t-sounds" class="hidden">
@@ -470,6 +471,8 @@ const PANELS = [
     hint: "Upload a project (.json) saved from another Tulip, or one you backed up.", rename: true, strip: ".json" },
   { el: "p-seq101", tab: "projects", dir: "/seq101/projects", accept: /\.json$/i, title: "SEQ101 projects",
     hint: "SEQ101's own projects (its PROJECTS page).", rename: true, strip: ".json" },
+  { el: "p-euclid", tab: "projects", dir: "/euclid/projects", accept: /\.json$/i, title: "EUCLID projects",
+    hint: "EUCLID's own projects (its PROJECTS page).", rename: true, strip: ".json" },
   { el: "p-wavetables", tab: "sounds", dir: "/wavetron/wavetables", accept: /\.(wav|wt)$/i, title: "Wavetron wavetables",
     hint: "WAV files (mono, 16-bit; a wavetable is frames of 256, 512, 1024 or 2048 samples) or .wt files. They show on Wavetron's TABLES page." },
   { el: "p-dx7", tab: "sounds", dir: "/dx7", accept: /\.syx$/i, title: "DX7 banks",
