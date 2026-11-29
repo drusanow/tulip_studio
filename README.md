@@ -122,6 +122,8 @@ tried on a Tulip).
 
 *(Device screens are rendered from the real UI code by `tools/ui_preview`.)*
 
+What changed in each version: **[docs/RELEASES.md](docs/RELEASES.md)**.
+
 ## Layout
 
 ```
