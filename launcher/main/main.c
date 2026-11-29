@@ -5,6 +5,7 @@
 #include "apps.h"
 #include "console.h"
 #include "esp_log.h"
+#include "esp_netif.h"
 #include "lsettings.h"
 #include "tulip/display.h"
 #include "tulip/fs.h"
@@ -35,8 +36,12 @@ void app_main(void) {
     }
     apps_init();             // slot table; imports the preloaded apps on first boot
     boot_status("STARTING", "Wi-Fi", -1);
-    wifi_init();
+    // The web server first: its task needs 8 KB of internal RAM in one piece,
+    // which is gone once Wi-Fi has its buffers - and ESP-IDF's httpd_start()
+    // leaves port 80 taken when it fails there, so no later try can work.
+    esp_netif_init();   // (wifi_init() calls it too; twice is harmless)
     if (g_ls.web_on) web_start();
+    wifi_init();
     g_boot.done = true;
     ESP_LOGI(TAG, "launcher up - web PIN %s", g_ls.pin);
 }

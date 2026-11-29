@@ -119,10 +119,19 @@ def test_browser(port, dev, work):
         page.fill("#pin", PIN)
         page.click("#pinform button")
         page.wait_for_selector("#app:not(.hidden)")
+        # SOUNDS: a DX7 bank through its panel lands in /dx7
+        page.click("nav.tabs button[data-tab=sounds]")
+        syx = os.path.join(work, "bank.syx")
+        with open(syx, "wb") as f:
+            f.write(bytes(4104))
+        page.set_input_files("#p-dx7 input[type=file]", [syx])
+        page.wait_for_selector("#p-dx7 td.name:has-text('bank.syx')")
+        page.click("nav.tabs button[data-tab=firmware]")
         page.wait_for_selector(".appcard .n")
         check(page.inner_text(".appcard .n") == "blinky", "app card shows blinky")
 
         # upload two files through the picker into /apps
+        page.click("nav.tabs button[data-tab=files]")
         a2 = os.path.join(work, "drums.bin")
         fake_app(a2, "drums", "2.0.0")
         t2 = os.path.join(work, "kit.txt")
@@ -156,6 +165,7 @@ def test_browser(port, dev, work):
         page.screenshot(path=os.path.join(shot_dir, "web_app.png"), full_page=True)
 
         # launch from an app card (confirm)
+        page.click("nav.tabs button[data-tab=firmware]")
         page.once("dialog", lambda d: d.accept())
         page.locator(".appcard", has_text="drums").locator("button").click()
         page.wait_for_selector("#toast:has-text('Launching')")

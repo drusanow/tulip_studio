@@ -9,6 +9,7 @@
 #include "apps.h"
 #include "core/path.h"
 #include "esp_app_desc.h"
+#include "esp_heap_caps.h"
 #include "esp_http_server.h"
 #include "esp_log.h"
 #include "esp_timer.h"
@@ -105,9 +106,24 @@ static const char *rel(const char *abs) {
 
 // --- handlers ------------------------------------------------------------------
 
+// The page, in small chunks: one 30 KB send over a busy Wi-Fi link could stall
+// and leave the browser with half a page (a blank one if the cut came before
+// the styles). Never cached, so a broken copy doesn't stick.
 static esp_err_t h_index(httpd_req_t *r) {
     httpd_resp_set_type(r, "text/html; charset=utf-8");
-    return httpd_resp_send(r, index_html_start, index_html_end - index_html_start - 1);
+    httpd_resp_set_hdr(r, "Cache-Control", "no-store");
+    const char *p = index_html_start;
+    size_t left = (size_t)(index_html_end - index_html_start - 1);
+    while (left) {
+        size_t n = left < 1460 ? left : 1460;
+        if (httpd_resp_send_chunk(r, p, n) != ESP_OK) {
+            ESP_LOGW(TAG, "page send failed with %u bytes to go", (unsigned)left);
+            return ESP_FAIL;
+        }
+        p += n;
+        left -= n;
+    }
+    return httpd_resp_send_chunk(r, NULL, 0);
 }
 
 static esp_err_t h_info(httpd_req_t *r) {
@@ -283,12 +299,18 @@ bool web_start(void) {
     c.lru_purge_enable = true;
     c.recv_wait_timeout = 10;
     c.send_wait_timeout = 10;
-    if (httpd_start(&s_srv, &c) != ESP_OK) {
+    esp_err_t err = httpd_start(&s_srv, &c);
+    if (err != ESP_OK) {
+        // the reason, for the console: usually the task's stack (internal RAM)
+        ESP_LOGE(TAG, "web server didn't start: %s (internal RAM free %u, largest block %u)", esp_err_to_name(err),
+                 (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
+                 (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
         s_srv = NULL;
         return false;
     }
     const httpd_uri_t uris[] = {
         {"/", HTTP_GET, h_index, NULL},
+        {"/index.html", HTTP_GET, h_index, NULL},
         {"/api/info", HTTP_GET, h_info, NULL},
         {"/api/ls", HTTP_GET, h_ls, NULL},
         {"/api/file", HTTP_GET, h_get_file, NULL},

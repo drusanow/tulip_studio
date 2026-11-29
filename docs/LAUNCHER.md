@@ -162,9 +162,20 @@ idf.py build && ../../tools/tulip.py --pin 4821 push build/studio.bin --launch
 **On the Tulip.** WI-FI → SCAN → tap your network → type the password. The page then
 shows `http://tulip.local`, the IP address, and a 4-digit **PIN**. HOME shows them too.
 
-* **Browser:** open `http://tulip.local` (or the IP), enter the PIN, and drag files onto
-  the page. Uploads show progress. You can make folders, rename, download, delete, and
-  launch apps.
+* **Browser:** open `http://tulip.local` (or the IP) **while the Tulip shows its start
+  page** (the launcher serves it; an app or the Studio doesn't), and enter the PIN. Four
+  tabs:
+  * **STUDIO PROJECTS:** the Studio's projects (`/studio/patches`) and SEQ101's: download
+    (back up), upload, rename, delete. Load them on the Tulip.
+  * **SOUNDS:** Wavetron wavetables (`/wavetron/wavetables`, .wav / .wt), DX7 banks (`/dx7`,
+    .syx) and your saved DX7 voices, and your JUNO-6 patches: upload, download, delete.
+  * **FIRMWARE:** the Tulip Studio version; upload a new `studio.bin` (it replaces
+    `/apps/studio.bin` and installs on its next start) and start it. The launcher itself is
+    only updated over USB (`tulip-full.bin`).
+  * **ALL FILES:** every folder: make folders, rename, download, delete, launch apps.
+
+  Drop files anywhere on a tab to upload them where that tab keeps them. Uploads show
+  progress.
 * **Terminal:** `tools/tulip.py` (Python standard library only):
   ```sh
   export TULIP_PIN=4821            # and TULIP_HOST if tulip.local doesn't resolve

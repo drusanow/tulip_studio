@@ -68,48 +68,29 @@ static inline float bq_run(wt_biquad_t *q, int ch, float x) {
 
 // --- set-up ----------------------------------------------------------------------------------
 
-// Freeverb's tunings (at 44.1 kHz), every other one; the right side is
-// spread by 23 samples
-static const int COMB_LEN[WT_FX_NCOMB] = {1116, 1277, 1422, 1557};
-static const int AP_LEN[WT_FX_NAP] = {556, 341};
-#define RV_SCALE 16384.0f   // 16-bit lines: +-2 full scale
-#define SPREAD 23
-
 bool wt_fx_init(wt_fx_t *f) {
     memset(f, 0, sizeof *f);
     for (int c = 0; c < 2; c++) {
         f->ch_buf[c] = wt_alloc_fast(WT_FX_CH_MAX * sizeof(float));
         f->ec_buf[c] = wt_alloc(WT_FX_ECHO_MAX * sizeof(int16_t));
         if (!f->ch_buf[c] || !f->ec_buf[c]) return false;
-        for (int k = 0; k < WT_FX_NCOMB; k++) {
-            wt_comb_t *cb = &f->comb[c][k];
-            cb->len = COMB_LEN[k] + c * SPREAD;
-            cb->buf = wt_alloc_fast(cb->len * sizeof(int16_t));
-            if (!cb->buf) return false;
-        }
-        for (int k = 0; k < WT_FX_NAP; k++) {
-            wt_ap_t *a = &f->ap[c][k];
-            a->len = AP_LEN[k] + c * SPREAD;
-            a->buf = wt_alloc_fast(a->len * sizeof(int16_t));
-            if (!a->buf) return false;
-        }
     }
+    // AMY's reverb: 55 KB of lines, too big for internal RAM, so PSRAM
+    void *rm = wt_alloc(sp_reverb_bytes());
+    if (!rm) return false;
+    sp_reverb_init(&f->rev, rm);
     wt_fx_clear(f);
     return true;
 }
 
 void wt_fx_clear(wt_fx_t *f) {
     for (int c = 0; c < 2; c++) {
-        memset(f->ch_buf[c], 0, WT_FX_CH_MAX * sizeof(float));
-        memset(f->ec_buf[c], 0, WT_FX_ECHO_MAX * sizeof(int16_t));
-        for (int k = 0; k < WT_FX_NCOMB; k++) {
-            memset(f->comb[c][k].buf, 0, f->comb[c][k].len * sizeof(int16_t));
-            f->comb[c][k].lp = 0;
-        }
-        for (int k = 0; k < WT_FX_NAP; k++) memset(f->ap[c][k].buf, 0, f->ap[c][k].len * sizeof(int16_t));
+        if (f->ch_buf[c]) memset(f->ch_buf[c], 0, WT_FX_CH_MAX * sizeof(float));
+        if (f->ec_buf[c]) memset(f->ec_buf[c], 0, WT_FX_ECHO_MAX * sizeof(int16_t));
         f->ec_lp[c] = f->ec_hp[c] = 0;
         for (int b = 0; b < 3; b++) f->eq[b].z1[c] = f->eq[b].z2[c] = 0;
     }
+    sp_reverb_clear(&f->rev);
 }
 
 void wt_fx_set(wt_fx_t *f, const float *p) {
@@ -138,9 +119,9 @@ void wt_fx_set(wt_fx_t *f, const float *p) {
     f->ec_tone = p[WP_EC_TONE];
 
     f->rv_lvl = p[WP_RV_LVL];
-    f->rv_fb = 0.7f + 0.24f * wt_clampf(p[WP_RV_LIVE], 0, 1);   // 0.94 at most: never runs away
+    f->rv_live = wt_clampf(p[WP_RV_LIVE], 0, 1);
     f->rv_damp = wt_clampf(p[WP_RV_DAMP], 0, 1);
-    f->rv_xk = 1 - expf(-2 * PI * p[WP_RV_XOVER] / SR);
+    f->rv_xover = p[WP_RV_XOVER];
 }
 
 // --- the chain ------------------------------------------------------------------------------------
@@ -219,38 +200,15 @@ static void echo(wt_fx_t *f, float *l, float *r, int n) {
     }
 }
 
-static inline int16_t to16(float x) {
-    x *= RV_SCALE;
-    return (int16_t)(x > 32767 ? 32767 : (x < -32768 ? -32768 : x));
-}
-
 static void reverb(wt_fx_t *f, float *l, float *r, int n) {
-    // 4 combs instead of Freeverb's 8, so the input gain doubles
-    const float gain = 0.03f, damp = f->rv_damp, fb = f->rv_fb, xk = f->rv_xk;
-    const float k16 = 1.0f / RV_SCALE;
-    for (int i = 0; i < n; i++) {
-        float in = (l[i] + r[i]) * gain;
-        for (int c = 0; c < 2; c++) {
-            float acc = 0;
-            for (int k = 0; k < WT_FX_NCOMB; k++) {
-                wt_comb_t *cb = &f->comb[c][k];
-                float o = cb->buf[cb->pos] * k16;
-                // damping above the crossover: highs decay faster
-                cb->lp += xk * (o - cb->lp);
-                float fo = o + damp * (cb->lp - o);
-                cb->buf[cb->pos] = to16(in + fo * fb);
-                if (++cb->pos >= cb->len) cb->pos = 0;
-                acc += o;
-            }
-            for (int k = 0; k < WT_FX_NAP; k++) {
-                wt_ap_t *a = &f->ap[c][k];
-                float b = a->buf[a->pos] * k16;
-                a->buf[a->pos] = to16(acc + b * 0.5f);
-                acc = b - acc;
-                if (++a->pos >= a->len) a->pos = 0;
-            }
-            (c ? r : l)[i] += f->rv_lvl * 0.5f * acc;
-        }
+    // AMY's reverb on the bus, as the sketch's reverb="level,liveness,damping,xover"
+    float in_l[64], in_r[64];
+    for (int done = 0; done < n; done += 64) {
+        int m = n - done < 64 ? n - done : 64;
+        memcpy(in_l, l + done, m * sizeof(float));
+        memcpy(in_r, r + done, m * sizeof(float));
+        sp_reverb_set(&f->rev, f->rv_live, f->rv_damp, f->rv_xover);
+        sp_reverb_run(&f->rev, in_l, in_r, l + done, r + done, m, f->rv_lvl);
     }
 }
 
@@ -262,9 +220,9 @@ void wt_fx_process(wt_fx_t *f, float *l, float *r, int n) {
                 l[i] = bq_run(&f->eq[b], 0, l[i]);
                 r[i] = bq_run(&f->eq[b], 1, r[i]);
             }
-    if (f->ch_lvl > 0.001f) chorus(f, l, r, n);
+    if (f->ch_lvl > 0.001f && f->ch_buf[1]) chorus(f, l, r, n);   // (no buffer: out of memory at start)
     // echo and reverb run while their level is up; their lines keep the
     // tail so that turning one down lets it ring out
-    if (f->ec_lvl > 0.001f) echo(f, l, r, n);
-    if (f->rv_lvl > 0.001f) reverb(f, l, r, n);
+    if (f->ec_lvl > 0.001f && f->ec_buf[1]) echo(f, l, r, n);
+    if (f->rv_lvl > 0.001f && f->rev.line[0]) reverb(f, l, r, n);
 }

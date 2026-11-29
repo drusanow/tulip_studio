@@ -104,8 +104,9 @@ Four apps share one audio core, and the panel shares the PSRAM bus with everythi
 * **The waterfall redraws only when it changes:** when the table or POSITION changes. The
   playing voice's position is a small bar beside the frames that moves on its own; it
   used to be a second line that redrew the whole picture 20 times a second.
-* **The reverb and chorus lines are in internal RAM** (16-bit, about 30 KB). The reverb is
-  4 combs + 2 all-passes per side (Freeverb uses twice that).
+* **The chorus line is in internal RAM.** The reverb is AMY's own (`studio/sp_reverb.h`,
+  shared with Drumster9): the 4-line Stautner-Puckette network with its 6 early
+  reflections. Its 55 KB of 16-bit lines are in PSRAM.
 * **Per-voice coefficients are worked out when something changes,** not every control period:
   the envelopes, filter and pan. Fast exponentials replace the C library's `powf` /
   `expf` / `tanf` in the audio path.
@@ -120,7 +121,7 @@ Four apps share one audio core, and the panel shares the PSRAM bus with everythi
 | **Sound** | AMY oscillators: four 1-voice synths of 5 oscillators each | A native engine, with the same architecture and the same three voice modes over 4 fixed voices |
 | **MOD 1 / 2 in AUDIO mode** | "FM / RM" at AMY's block rate: an aliased, control-rate approximation (the sketch says so) | **True audio-rate FM / AM**: the operator runs per sample on the note's pitch |
 | **Matrix reach** | MOD 3 only reached the oscillators and MOD 4 only the filter head (an AMY limit) | Every modulator reaches every destination |
-| **Effects** | AMY's bus effects | Written in C for it, in AMY's order: distortion, EQ, chorus, echo, reverb. They're Wavetron's own, not shared with the other apps |
+| **Effects** | AMY's bus effects | Written in C for it, in AMY's order: distortion, EQ, chorus, echo, reverb. The reverb is AMY's algorithm, shared with Drumster9 |
 | **Tempo sync** | Its own TEMPO row | The Studio's master tempo (also MIDI clock) |
 | **CV** | CV1 gate / CV2 pitch in, MOD to CV out | Not ported, as asked: the Tulip's DACs belong to metroseq |
 | **Unison drift** | Pushed from Python 4 times a second | Computed in the engine, smooth |

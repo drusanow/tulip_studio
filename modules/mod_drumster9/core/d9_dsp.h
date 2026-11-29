@@ -20,6 +20,7 @@
 #include <stdint.h>
 
 #include "d9_model.h"
+#include "studio/sp_reverb.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -69,10 +70,9 @@ typedef struct {
     int16_t *echo;
     int ew;
     float e_lp, e_prev;
-    // reverb: a 4-line feedback delay network
-    int16_t *rv[4];
-    int rlen[4], ri[4];
-    float r_lp[4];
+    // reverb: AMY's (studio/sp_reverb.h)
+    sp_reverb_t rev;
+    bool rev_ok;
     // idle: frames of silence in and out
     uint32_t quiet;
     bool active;
