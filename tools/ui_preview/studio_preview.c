@@ -1,3 +1,4 @@
+#include <stdlib.h>
 // studio_preview.c - render the Studio's real UI code on the host: the
 // Studio home page, metroseq, GinTonix and Sloe, through the panel's
 // RGB332 conversion.   make -C tools/ui_preview -> build/*.png
@@ -161,6 +162,38 @@ int main(void) {
     preview_set_clock(true, false, false, 0);
     hx_pump(300);
     hx_save("studio_0_home_all_off");   // the Studio starts with every app off
+    if (getenv("PATCH_COLD")) {   // a project loaded straight after start-up, every app off
+        char err[64] = "";
+        bool ok = studio_patch_load(getenv("PATCH_COLD"), err, sizeof err);
+        hx_pump(200);
+        for (int i = 0; i < 9; i++) { studio_show_module(i); hx_pump(30); }
+        // and every app's audio for a few seconds, with notes in
+        float l[48], r[48];
+        studio_block_t b = {.n = 48};
+        for (int i = 0; i < studio_module_count(); i++) {
+            const tmod_t *m = studio_module(i);
+            if (m->note)
+                for (int k = 0; k < 3; k++) {
+                    tnote_t n = {.type = TN_ON, .src = (uint8_t)k, .key = (uint8_t)k, .vel = 100, .cents = (48 + 7 * k) * 100};
+                    m->note(&n);
+                }
+            if (m->midi) {
+                uint8_t on[3] = {0x99, 36, 100}, on2[3] = {0x9A, 36, 100};
+                m->midi(on, 3, 0);
+                m->midi(on2, 3, 0);
+            }
+        }
+        for (int blk = 0; blk < 44100 * 3 / 48; blk++)
+            for (int i = 0; i < studio_module_count(); i++) {
+                const tmod_t *m = studio_module(i);
+                if (!m->render || !studio_module_started(i)) continue;
+                memset(l, 0, sizeof l);
+                memset(r, 0, sizeof r);
+                m->render(l, r, &b);
+            }
+        printf("cold patch load: %s %s\n", ok ? "ok" : "FAILED", err);
+        return 0;
+    }
     for (int i = 0; i < 9; i++) shell_set_open(i, true);
     hx_pump(600);
     hx_save("studio_1_home");
@@ -455,6 +488,12 @@ int main(void) {
     {
         char err[64] = "";
         bool ok = studio_patch_save("ALL APPS") && studio_patch_load("ALL APPS", err, sizeof err);
+        const char *extra = getenv("PATCH");   // a user's project, copied into files/studio/patches
+        if (extra) {
+            ok = studio_patch_load(extra, err, sizeof err);
+            hx_pump(100);
+            for (int i = 0; i < 9; i++) { studio_show_module(i); hx_pump(30); }
+        }
         hx_pump(100);
         printf("patch load: %s %s\n", ok ? "ok" : "FAILED", err);
     }
