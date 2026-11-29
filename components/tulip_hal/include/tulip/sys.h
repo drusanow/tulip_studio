@@ -31,3 +31,21 @@ bool tulip_under_launcher(void);
 // a crash. The launcher's power-on extras (calibration prompt, autostart)
 // only happen on a real start.
 bool tulip_cold_start(void);
+
+// --- how far an app's start got (for the launcher to see a failed one) ----
+//
+// An app marks the stages of its start ("init", "ui") and then "ok" once
+// it has run a few seconds; the marks are in NVS, so they survive the reset.
+// The launcher, at its start, reads the last one with the reason for that
+// reset: a crash, a watchdog or a power dip before "ok" means the app failed
+// to start. "" clears the record.
+void tulip_start_mark(const char *app, const char *stage);
+// false if there is none; app / stage as marked
+bool tulip_start_last(char *app, int alen, char *stage, int slen);
+// The reason for the last reset, when it was a failure ("crash",
+// "watchdog", "power dip"); NULL for an ordinary restart or power on.
+const char *tulip_reset_failure(void);
+// How many times the launcher has started a failed app again (cleared when
+// a start reaches "ok").
+int tulip_start_retries(void);
+void tulip_start_set_retries(int n);
