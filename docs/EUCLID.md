@@ -15,8 +15,8 @@ each track plays a drum machine's lane, a synth, or MIDI OUT.
 ## RINGS
 
 * **The rings:** track 1 inside, track 8 outside. Each hit is a dash in its track's colour,
-  over a dim ring marking every step (a little brighter on the picked track). The step
-  playing lights white. One object draws them all, and a step change redraws only the two
+  over a dim ring marking every step (a little brighter on the picked track). A hit flashes white as it plays; rests,
+  muted tracks and empty rings draw nothing while playing. One object draws them all, and a step change redraws only the two
   dashes it touches, so the page stays light on the CPU.
 * **TRACKS:** tap a track to pick it; **M** mutes it. Beside each: hits / steps, the
   rotation and the rate.

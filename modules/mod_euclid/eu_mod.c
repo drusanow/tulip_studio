@@ -244,6 +244,7 @@ static const char *const E_LABEL[E_N] = {"STEPS", "HITS", "ROTATE", "RATE", "NOT
 static struct {
     lv_obj_t *page[3], *page_b[3], *play, *bpm;
     lv_obj_t *rings;
+    int8_t seen[EU_TRACKS];   // the step each ring was last on (the playhead)
     lv_obj_t *trk_b[EU_TRACKS], *mute_b[EU_TRACKS], *sum[EU_TRACKS];
     lv_obj_t *ev[E_N], *elabel[E_N], *edit_title;
     lv_obj_t *dest_b[EU_TRACKS], *ch_l[EU_TRACKS], *lane_l[EU_TRACKS];
@@ -316,10 +317,6 @@ static void draw_step(lv_layer_t *layer, const lv_area_t *o, int i, int k, bool 
         d.width = 8;
         d.radius = (uint16_t)(r + 4);
         d.color = sw_c(playing ? SW_TEXT : hit_colour(i, t));
-    } else if (playing) {
-        d.width = 4;
-        d.radius = (uint16_t)(r + 2);
-        d.color = sw_c(0x9292aa);
     } else {   // a rest: the dim step grid (brighter on the picked track)
         d.width = 2;
         d.radius = (uint16_t)(r + 1);
@@ -368,21 +365,27 @@ static void draw_ring(int i) {
     if (sig == U.drawn_sig[i]) return;
     U.drawn_sig[i] = sig;
     lv_obj_invalidate(U.rings);   // a new pattern: the lot (only on an edit)
-    U.lit[i] = -1;
+    U.lit[i] = U.seen[i] = -1;
 }
 
+// The playhead: only a hit flashes (white until the next step). A rest, a
+// muted track or one sent nowhere draws nothing - an empty ring costs nothing.
 static void light(int i, int step) {
-    if (step == U.lit[i]) return;
+    if (step == U.seen[i]) return;
+    U.seen[i] = (int8_t)step;
+    const eu_track_t *t = &s_st.t[i];
+    int lit = step >= 0 && step < t->steps && !t->mute && t->dest[0] && eu_hit(t, step) ? step : -1;
+    if (lit == U.lit[i]) return;
     lv_area_t o, a;
     lv_obj_get_coords(U.rings, &o);
     int old = U.lit[i];
-    U.lit[i] = (int8_t)step;
-    if (old >= 0 && old < s_st.t[i].steps) {
+    U.lit[i] = (int8_t)lit;
+    if (old >= 0 && old < t->steps) {
         step_area(&o, i, old, &a);
         lv_obj_invalidate_area(U.rings, &a);
     }
-    if (step >= 0 && step < s_st.t[i].steps) {
-        step_area(&o, i, step, &a);
+    if (lit >= 0) {
+        step_area(&o, i, lit, &a);
         lv_obj_invalidate_area(U.rings, &a);
     }
 }
@@ -730,7 +733,7 @@ static void ui_create(lv_obj_t *s) {
     // the rings: track 1 inside, 8 outside
     U.rings = sw_box(p0, CX - RING_R, CY - RING_R, 2 * RING_R, 2 * RING_R, -1, 0);
     lv_obj_add_event_cb(U.rings, rings_draw, LV_EVENT_DRAW_MAIN, NULL);
-    for (int i = 0; i < EU_TRACKS; i++) U.lit[i] = -1;
+    for (int i = 0; i < EU_TRACKS; i++) U.lit[i] = U.seen[i] = -1;
 
     // the tracks
     int x = 486;
