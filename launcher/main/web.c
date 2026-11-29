@@ -9,6 +9,7 @@
 #include "apps.h"
 #include "core/path.h"
 #include "esp_app_desc.h"
+#include "esp_heap_caps.h"
 #include "esp_http_server.h"
 #include "esp_log.h"
 #include "esp_timer.h"
@@ -298,7 +299,12 @@ bool web_start(void) {
     c.lru_purge_enable = true;
     c.recv_wait_timeout = 10;
     c.send_wait_timeout = 10;
-    if (httpd_start(&s_srv, &c) != ESP_OK) {
+    esp_err_t err = httpd_start(&s_srv, &c);
+    if (err != ESP_OK) {
+        // the reason, for the console: usually the task's stack (internal RAM)
+        ESP_LOGE(TAG, "web server didn't start: %s (internal RAM free %u, largest block %u)", esp_err_to_name(err),
+                 (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
+                 (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
         s_srv = NULL;
         return false;
     }

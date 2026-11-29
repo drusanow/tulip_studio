@@ -74,6 +74,11 @@ static void forget_cb(lv_event_t *e) {
 }
 
 static void web_toggle(lv_event_t *e) {
+    // on but not running (it failed to start): try again rather than switch off
+    if (g_ls.web_on && !web_running()) {
+        if (!web_start()) ui_toast("web transfer didn't start - restart the Tulip");
+        return;
+    }
     g_ls.web_on = !g_ls.web_on;
     lsettings_save();
     if (g_ls.web_on)
@@ -151,14 +156,14 @@ void wifi_page_poll(void) {
     }
 
     bool web = web_running();
-    th_btn_set_text(W.b_web, web ? "WEB ON" : "WEB OFF");
+    th_btn_set_text(W.b_web, web ? "WEB ON" : g_ls.web_on ? "RETRY" : "WEB OFF");
     th_btn_set_active(W.b_web, web);
     if (web && g_wifi.state == WIFI_ST_CONNECTED) {
         lv_label_set_text(W.url1, "http://tulip.local");
         snprintf(b, sizeof b, "or  http://%s", g_wifi.ip);
         lv_label_set_text(W.url2, b);
     } else {
-        lv_label_set_text(W.url1, web ? "waiting for Wi-Fi" : "web transfer is off");
+        lv_label_set_text(W.url1, web ? "waiting for Wi-Fi" : g_ls.web_on ? "couldn't start - see the console" : "web transfer is off");
         lv_label_set_text(W.url2, "");
     }
     lv_label_set_text(W.pin, g_ls.pin);
