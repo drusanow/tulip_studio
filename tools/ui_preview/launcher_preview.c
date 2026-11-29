@@ -251,3 +251,4 @@ int main(void) {
     hx_save("launcher_9_installing");
     return 0;
 }
+char g_start_fail[256];   // (launcher/main/main.c on the device)

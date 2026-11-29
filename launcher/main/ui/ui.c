@@ -289,7 +289,7 @@ void ui_poll(void) {
         build();
     }
     // the last app start failed twice: say so, once
-    extern char g_start_fail[160];
+    extern char g_start_fail[256];
     if (g_start_fail[0] && !dlg_open()) {
         dlg_confirm("APP DIDN'T START", g_start_fail, "OK", false, NULL, NULL);
         g_start_fail[0] = 0;

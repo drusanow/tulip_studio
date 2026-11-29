@@ -23,7 +23,7 @@
 
 static const char *TAG = "launcher";
 
-char g_start_fail[160];   // shown on the start page (ui.c), then cleared
+char g_start_fail[256];   // shown on the start page (ui.c), then cleared
 
 // The last app start failed - a crash, a watchdog or a power dip before it
 // had run a few seconds? Start it once more (most such failures don't
