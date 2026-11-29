@@ -165,14 +165,13 @@ static void load(void) {
 #define CY 330
 #define R0 52           // the inner ring's radius
 #define RS 23           // ring to ring
-#define DOT 9
 
 enum { E_STEPS, E_HITS, E_ROT, E_RATE, E_NOTE, E_VEL, E_CHANCE, E_GATE, E_N };
 static const char *const E_LABEL[E_N] = {"STEPS", "HITS", "ROTATE", "RATE", "NOTE", "VELOCITY", "CHANCE", "GATE"};
 
 static struct {
     lv_obj_t *page[2], *page_b[2], *play, *bpm;
-    lv_obj_t *dot[EU_TRACKS][EU_MAX_STEPS];
+    lv_obj_t *rings;
     lv_obj_t *trk_b[EU_TRACKS], *mute_b[EU_TRACKS], *sum[EU_TRACKS];
     lv_obj_t *ev[E_N], *elabel[E_N], *edit_title;
     lv_obj_t *dest_b[EU_TRACKS], *ch_l[EU_TRACKS], *lane_l[EU_TRACKS];
@@ -207,40 +206,113 @@ static void track_name(int i, char *o, int n) {
         snprintf(o, n, "%d %s", i + 1, dest_title(t->dest));
 }
 
-// redraw a ring when its pattern changed (a signature of what it shows)
+// --- the rings: one object that draws every step as an arc - hits as dashes
+// in the track's colour over a dim ring marking every step -------------------------------
+//
+// One LVGL object instead of 256 dots: LVGL walks every object on each
+// redraw, and a step change now redraws only the two dashes it touches.
+
+#define RING_R (R0 + (EU_TRACKS - 1) * RS + 8)   // the object's radius
+
+// a step's arc, in degrees (0 = 3 o'clock, clockwise; step 0 at 12)
+static void step_angles(int n, int k, float *a0, float *a1) {
+    float span = 360.0f / (float)n, gap = span * 0.22f;
+    if (gap > 5.0f) gap = 5.0f;
+    if (n == 1) gap = 2.0f;
+    *a0 = -90.0f + span * (float)k + gap * 0.5f;
+    *a1 = *a0 + span - gap;
+}
+
+static uint32_t hit_colour(int i, const eu_track_t *t) {
+    return t->mute ? 0x6d6d6d : COL[i];
+}
+
+static void draw_step(lv_layer_t *layer, const lv_area_t *o, int i, int k, bool playing) {
+    const eu_track_t *t = &s_st.t[i];
+    bool hit = eu_hit(t, k);
+    int r = R0 + i * RS;
+    float a0, a1;
+    step_angles(t->steps, k, &a0, &a1);
+    lv_point_t c = {o->x1 + RING_R, o->y1 + RING_R};
+    lv_draw_arc_dsc_t d;
+    lv_draw_arc_dsc_init(&d);
+    d.center = c;
+    // LVGL wants 0..360 (an end below the start wraps through 0)
+    d.start_angle = a0 < 0 ? a0 + 360.0f : a0;
+    d.end_angle = a1 < 0 ? a1 + 360.0f : a1 >= 360.0f ? a1 - 360.0f : a1;
+    if (hit) {
+        d.width = 8;
+        d.radius = (uint16_t)(r + 4);
+        d.color = sw_c(playing ? SW_TEXT : hit_colour(i, t));
+    } else if (playing) {
+        d.width = 4;
+        d.radius = (uint16_t)(r + 2);
+        d.color = sw_c(0x9292aa);
+    } else {   // a rest: the dim step grid (brighter on the picked track)
+        d.width = 2;
+        d.radius = (uint16_t)(r + 1);
+        d.color = sw_c(i == U.sel ? 0x494955 : 0x242424);
+    }
+    lv_draw_arc(layer, &d);
+}
+
+// the screen area a step's dash covers (for redrawing just it)
+static void step_area(const lv_area_t *o, int i, int k, lv_area_t *out) {
+    const eu_track_t *t = &s_st.t[i];
+    float a0, a1;
+    step_angles(t->steps, k, &a0, &a1);
+    int r = R0 + i * RS, cx = o->x1 + RING_R, cy = o->y1 + RING_R;
+    int x1 = 9999, y1 = 9999, x2 = -9999, y2 = -9999;
+    for (int s = 0; s <= 4; s++) {
+        float a = (a0 + (a1 - a0) * (float)s / 4.0f) * 0.0174533f;
+        for (int rr = r - 10; rr <= r + 10; rr += 20) {
+            int x = cx + (int)(rr * cosf(a)), y = cy + (int)(rr * sinf(a));
+            x1 = x < x1 ? x : x1, y1 = y < y1 ? y : y1, x2 = x > x2 ? x : x2, y2 = y > y2 ? y : y2;
+        }
+    }
+    *out = (lv_area_t){x1 - 3, y1 - 3, x2 + 3, y2 + 3};
+}
+
+static void rings_draw(lv_event_t *e) {
+    lv_layer_t *layer = lv_event_get_layer(e);
+    lv_area_t o;
+    lv_obj_get_coords(lv_event_get_target(e), &o);
+    for (int i = 0; i < EU_TRACKS; i++) {
+        const eu_track_t *t = &s_st.t[i];
+        for (int k = 0; k < t->steps; k++) {
+            lv_area_t a;
+            const lv_area_t *c = &layer->_clip_area;
+            step_area(&o, i, k, &a);
+            if (a.x2 < c->x1 || a.x1 > c->x2 || a.y2 < c->y1 || a.y1 > c->y2) continue;   // only what's redrawn
+            draw_step(layer, &o, i, k, k == U.lit[i]);
+        }
+    }
+}
+
 static void draw_ring(int i) {
     const eu_track_t *t = &s_st.t[i];
     uint32_t sig = (uint32_t)t->steps | (uint32_t)t->hits << 6 | (uint32_t)t->rot << 12 | (uint32_t)t->mute << 18 |
                    (uint32_t)(i == U.sel) << 19;
     if (sig == U.drawn_sig[i]) return;
     U.drawn_sig[i] = sig;
-    int r = R0 + i * RS;
-    for (int k = 0; k < EU_MAX_STEPS; k++) {
-        lv_obj_t *d = U.dot[i][k];
-        if (k >= t->steps) {
-            lv_obj_add_flag(d, LV_OBJ_FLAG_HIDDEN);
-            continue;
-        }
-        lv_obj_remove_flag(d, LV_OBJ_FLAG_HIDDEN);
-        float a = 6.2831853f * (float)k / (float)t->steps - 1.5707963f;
-        lv_obj_set_pos(d, CX + (int)(r * cosf(a)) - DOT / 2, CY + (int)(r * sinf(a)) - DOT / 2);
-        bool hit = eu_hit(t, k);
-        uint32_t c = hit ? (t->mute ? 0x6d6d6d : COL[i]) : (i == U.sel ? 0x494955 : 0x242424);
-        lv_obj_set_style_bg_color(d, sw_c(c), 0);
-    }
+    lv_obj_invalidate(U.rings);   // a new pattern: the lot (only on an edit)
     U.lit[i] = -1;
 }
 
 static void light(int i, int step) {
     if (step == U.lit[i]) return;
-    const eu_track_t *t = &s_st.t[i];
+    lv_area_t o, a;
+    lv_obj_get_coords(U.rings, &o);
     int old = U.lit[i];
-    if (old >= 0 && old < t->steps) {
-        bool hit = eu_hit(t, old);
-        lv_obj_set_style_bg_color(U.dot[i][old], sw_c(hit ? (t->mute ? 0x6d6d6d : COL[i]) : (i == U.sel ? 0x494955 : 0x242424)), 0);
-    }
-    if (step >= 0 && step < t->steps) lv_obj_set_style_bg_color(U.dot[i][step], sw_c(SW_TEXT), 0);
     U.lit[i] = (int8_t)step;
+    if (old >= 0 && old < s_st.t[i].steps) {
+        step_area(&o, i, old, &a);
+        lv_obj_invalidate_area(U.rings, &a);
+    }
+    if (step >= 0 && step < s_st.t[i].steps) {
+        step_area(&o, i, step, &a);
+        lv_obj_invalidate_area(U.rings, &a);
+    }
 }
 
 static void refresh_rows(void) {
@@ -443,8 +515,8 @@ static void ui_create(lv_obj_t *s) {
     lv_obj_t *p1 = U.page[1] = sw_box(s, 0, 0, 1024, 600, -1, 0);
 
     // the rings: track 1 inside, 8 outside
-    for (int i = 0; i < EU_TRACKS; i++)
-        for (int k = 0; k < EU_MAX_STEPS; k++) U.dot[i][k] = sw_box(p0, CX, CY, DOT, DOT, 0x242424, DOT / 2);
+    U.rings = sw_box(p0, CX - RING_R, CY - RING_R, 2 * RING_R, 2 * RING_R, -1, 0);
+    lv_obj_add_event_cb(U.rings, rings_draw, LV_EVENT_DRAW_MAIN, NULL);
     for (int i = 0; i < EU_TRACKS; i++) U.lit[i] = -1;
 
     // the tracks
