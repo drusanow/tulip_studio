@@ -21,7 +21,7 @@
 #include "studio/sp_reverb.h"
 
 #define WT_FX_ECHO_MAX   44100     // 1 s
-#define WT_FX_CH_MAX     512
+#define WT_FX_CH_MAX     512        // a power of 2 (the chorus masks with it)
 
 typedef struct {
     float b0, b1, b2, a1, a2;

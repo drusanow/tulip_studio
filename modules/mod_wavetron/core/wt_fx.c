@@ -126,8 +126,15 @@ void wt_fx_set(wt_fx_t *f, const float *p) {
 
 // --- the chain ------------------------------------------------------------------------------------
 
+// floor(x) for |x| < 2^31 without a C library call (a function call each on
+// the ESP32-S3, as is a float divide)
+static inline float ffloor(float x) {
+    int i = (int)x;
+    return (float)(i - (x < (float)i));
+}
+
 static void distort(wt_fx_t *f, float *l, float *r, int n) {
-    float steps = (float)(1 << (f->d_bits - 1 > 0 ? f->d_bits - 1 : 0));
+    float steps = (float)(1 << (f->d_bits - 1 > 0 ? f->d_bits - 1 : 0)), inv = 1.0f / steps;
     bool crush = f->d_bits < 24;
     for (int i = 0; i < n; i++) {
         float x[2] = {l[i], r[i]}, w[2];
@@ -135,7 +142,10 @@ static void distort(wt_fx_t *f, float *l, float *r, int n) {
             float y = x[c] * f->d_drive;
             if (f->d_fold) y = fold(y);
             if (f->d_clip || !f->d_fold) y = sclip(y);
-            if (crush) y = roundf(y * steps) / steps;
+            if (crush) {   // to the nearest step, halves away from zero (as roundf)
+                float q = y * steps;
+                y = (q >= 0 ? ffloor(q + 0.5f) : -ffloor(0.5f - q)) * inv;
+            }
             w[c] = y;
         }
         // rate divide: hold every d_rate-th sample
@@ -156,7 +166,7 @@ static void chorus(wt_fx_t *f, float *l, float *r, int n) {
         for (int c = 0; c < 2; c++) f->ch_buf[c][f->ch_pos] = x[c];
         for (int c = 0; c < 2; c++) {
             float ph = f->ch_ph + c * 0.25f;   // a quarter cycle apart: width
-            float q = ph - floorf(ph);   // sin(2 pi q): a refined parabola, no sinf per sample
+            float q = ph - ffloor(ph);   // sin(2 pi q): a refined parabola, no sinf per sample
             q = q * 2 - 1;
             float s = 4 * q * (1 - fabsf(q));
             s = -(s + 0.225f * (s * fabsf(s) - s));
@@ -165,11 +175,11 @@ static void chorus(wt_fx_t *f, float *l, float *r, int n) {
             while (rp < 0) rp += WT_FX_CH_MAX;
             int i0 = (int)rp;
             float fr = rp - (float)i0;
-            int i1 = (i0 + 1) % WT_FX_CH_MAX;
+            int i1 = (i0 + 1) & (WT_FX_CH_MAX - 1);   // (a power of 2)
             float tap = f->ch_buf[c][i0] + fr * (f->ch_buf[c][i1] - f->ch_buf[c][i0]);
             (c ? r : l)[i] = x[c] + f->ch_lvl * tap;
         }
-        f->ch_pos = (f->ch_pos + 1) % WT_FX_CH_MAX;
+        f->ch_pos = (f->ch_pos + 1) & (WT_FX_CH_MAX - 1);
         f->ch_ph += inc;
         if (f->ch_ph >= 1) f->ch_ph -= 1;
     }

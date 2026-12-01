@@ -71,6 +71,37 @@ bool wt_wav_decode(const char *path, int16_t **out, int *nframes, char *err, int
 // Fill a table's preview grid from its samples.
 void wt_make_preview(wt_table_t *t);
 
+// The two cycles a position crossfades, worked out once (a voice's position
+// only moves at control rate), then read per sample with wt_read_at().
+typedef struct {
+    const int16_t *a, *b;
+    float cf;
+} wt_xfade_t;
+
+static inline wt_xfade_t wt_xfade(const wt_wave_t *w, float pos) {
+    float fc = pos * (float)(w->ncyc - 1);
+    int c0 = (int)fc;
+    if (c0 < 0) c0 = 0;
+    if (c0 > w->ncyc - 2) c0 = w->ncyc - 2;
+    float cf = fc - (float)c0;
+    if (cf < 0) cf = 0;
+    if (cf > 1) cf = 1;
+    const int16_t *a = w->data + c0 * WT_CYCLE;
+    return (wt_xfade_t){a, a + WT_CYCLE, cf};
+}
+
+static inline float wt_read_at(const wt_xfade_t *fr, float ph) {
+    float fi = ph * WT_CYCLE;
+    int i0 = (int)fi;
+    float f = fi - (float)i0;
+    i0 &= WT_CYCLE - 1;
+    int i1 = (i0 + 1) & (WT_CYCLE - 1);
+    const int16_t *a = fr->a, *b = fr->b;
+    float va = a[i0] + f * (float)(a[i1] - a[i0]);
+    float vb = b[i0] + f * (float)(b[i1] - b[i0]);
+    return (va + fr->cf * (vb - va)) * (1.0f / 32768.0f);
+}
+
 // One sample of a wavetable: phase 0..1, position 0..1 (crossfading
 // cycles), linear interpolation in both directions.
 static inline float wt_read(const wt_wave_t *w, float ph, float pos) {

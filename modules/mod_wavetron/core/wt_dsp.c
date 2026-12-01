@@ -15,6 +15,8 @@
 #define PI 3.14159265f
 #define TAU 6.2831853f
 #define DT ((float)WT_CR / WT_SR)
+// x * INV_SR, not x / WT_SR: a float divide is a library call on the ESP32-S3
+#define INV_SR (1.0f / (float)WT_SR)
 
 // the sketch's unison spreads, per voice
 static const float UNI_DETUNE[WT_NV] = {-1.0f, -1.0f / 3, 1.0f / 3, 1.0f};
@@ -27,6 +29,15 @@ static const float DRIFT_PH0[WT_NV] = {0.00f, 0.30f, 0.60f, 0.10f};
 // --- small fast helpers ---------------------------------------------------------------------
 
 // 2^n for an integer n in -126..127, straight into the exponent bits
+// floor(x) for |x| < 2^31, with no call into the C library (on the ESP32-S3
+// floorf / fmaxf / a float divide are each a function call)
+static inline float ffloor(float x) {
+    int i = (int)x;
+    return (float)(i - (x < (float)i));
+}
+
+static inline float maxf(float a, float b) { return a > b ? a : b; }
+
 static inline float pow2i(int n) {
     union {
         uint32_t u;
@@ -39,7 +50,7 @@ static inline float pow2i(int n) {
 static inline float exp2_fast(float x) {
     if (x < -30) return 0;
     if (x > 30) x = 30;
-    float fl = floorf(x), f = x - fl;
+    float fl = ffloor(x), f = x - fl;
     float p = 1.0f + f * (0.6951786f + f * (0.2261868f + f * 0.0782080f));
     return p * pow2i((int)fl);
 }
@@ -56,7 +67,17 @@ static inline float sclip(float x) {
     if (x > 3) return 1;
     if (x < -3) return -1;
     float x2 = x * x;
-    return x * (27 + x2) / (27 + 9 * x2);
+    // x (27 + x^2) / (27 + 9 x^2), the divide as a reciprocal: the divisor
+    // is always 27..108, where the best straight line is within 22 % of 1/d
+    // and each Newton step squares the error (22 % -> 3e-11 after four):
+    // the same curve to float precision, without a library call
+    float d = 27 + 9 * x2;
+    float r = 0.036134f - 0.00026766f * d;
+    r = r * (2 - d * r);
+    r = r * (2 - d * r);
+    r = r * (2 - d * r);
+    r = r * (2 - d * r);
+    return x * (27 + x2) * r;
 }
 
 static inline float fold(float x) {
@@ -81,7 +102,7 @@ static inline uint32_t rnd(uint32_t *s) {
 static inline float exp2_acc(float x) {
     if (x < -60) return 0;
     if (x > 60) x = 60;
-    float fl = floorf(x), f = x - fl;
+    float fl = ffloor(x), f = x - fl;
     float p = 1.0f + f * (0.69314718f + f * (0.24022650f + f * (0.05550411f + f * (0.00961813f + f * 0.00133336f))));
     return p * pow2i((int)fl);
 }
@@ -231,12 +252,12 @@ void wt_set_tables(wt_engine_t *e, const wt_wave_t *a, const wt_wave_t *b) {
 
 // --- voices ---------------------------------------------------------------------------------------------
 
-static int vmode(const wt_engine_t *e) { return (int)lroundf(e->s.p[WP_VMODE]); }
+static int vmode(const wt_engine_t *e) { return (int)(e->s.p[WP_VMODE] + 0.5f); }
 
 static float voice_phase(const wt_engine_t *e, int v, float base) {
     if (vmode(e) != VM_UNISON) return base;
     float p = base + UNI_PHASE[v] * e->s.p[WP_UNI_PHASE];
-    return p - floorf(p);
+    return p - ffloor(p);
 }
 
 static void voice_on(wt_engine_t *e, int v, uint8_t src, uint8_t key, float note, float vel,
@@ -441,14 +462,14 @@ static void control(wt_engine_t *e, int v, vctl_t *c) {
             int div = (int)p[base + 6];
             hz = div > 0 ? (e->bpm / 60.0f) / WT_SYNC_BEATS[div] : p[base + 2];
         }
-        float inc = hz / WT_SR;
+        float inc = hz * INV_SR;
         c->audio[k] = audio;
         c->ainc[k] = inc;
         mval[k] = lfo_shape(shape, vo->lph[k], vo->lsh[k]) * depth;
         if (!audio) {
             float ph = vo->lph[k] + inc * WT_CR;
             if (ph >= 1) {
-                ph -= floorf(ph);
+                ph -= ffloor(ph);
                 vo->lsh[k] = (float)(int32_t)rnd(&e->seed) * (1.0f / 2147483648.0f);
             }
             vo->lph[k] = ph;
@@ -478,8 +499,8 @@ static void control(wt_engine_t *e, int v, vctl_t *c) {
     float cents = uni ? UNI_DETUNE[v] * p[WP_UNI_DET] + e->drift[v] : 0;
     float na = pitch + p[WP_A_COARSE] + (p[WP_A_FINE] + cents) * 0.01f;
     float nb = pitch + p[WP_B_COARSE] + (p[WP_B_FINE] + cents) * 0.01f;
-    c->inc_a = note_hz(na) * exp2_acc(sum[D_A_PIT]) / WT_SR;
-    c->inc_b = note_hz(nb) * exp2_acc(sum[D_B_PIT]) / WT_SR;
+    c->inc_a = note_hz(na) * exp2_acc(sum[D_A_PIT]) * INV_SR;
+    c->inc_b = note_hz(nb) * exp2_acc(sum[D_B_PIT]) * INV_SR;
     if (c->inc_a > 0.45f) c->inc_a = 0.45f;
     if (c->inc_b > 0.45f) c->inc_b = 0.45f;
     float poff = uni ? UNI_POS[v] * p[WP_UNI_POS] : 0;
@@ -488,8 +509,8 @@ static void control(wt_engine_t *e, int v, vctl_t *c) {
     vo->pos_a = c->pos_a;
     vo->pos_b = c->pos_b;
     float vg = 1 - p[WP_VSENS] + p[WP_VSENS] * vo->vel;
-    c->lvl_a = p[WP_A_LVL] * fmaxf(0, 1 + sum[D_A_LVL]) * vg;
-    c->lvl_b = p[WP_B_LVL] * fmaxf(0, 1 + sum[D_B_LVL]) * vg;
+    c->lvl_a = p[WP_A_LVL] * maxf(0, 1 + sum[D_A_LVL]) * vg;
+    c->lvl_b = p[WP_B_LVL] * maxf(0, 1 + sum[D_B_LVL]) * vg;
     // drive / fold stages: on only when asked for (an always-on clipper
     // colours the sound even at unity - the sketch's _stage_needed)
     c->fld_a = p[WP_A_FOLD] > 0.5f;
@@ -515,7 +536,7 @@ static void control(wt_engine_t *e, int v, vctl_t *c) {
     if (fabsf(fc - vo->fc_c) > vo->fc_c * 0.002f || k != vo->k_c) {
         vo->fc_c = fc;
         vo->k_c = k;
-        float g = tan_fast(PI * fc / WT_SR);
+        float g = tan_fast(PI * INV_SR * fc);
         vo->g = g;
         vo->a1 = 1 / (1 + g * (g + k));
         vo->a2 = g * vo->a1;
@@ -558,6 +579,8 @@ static void voice_run(wt_engine_t *e, int v, const vctl_t *c, float *l, float *r
     bool fm = c->audio[0] || c->audio[1];
     float pha = vo->pha, phb = vo->phb;
     float da = (c->amp1 - c->amp0) / n, amp = c->amp0;
+    // the cycles each oscillator crossfades: the position is fixed for the period
+    const wt_xfade_t fa = wt_xfade(wa, c->pos_a), fb = wt_xfade(wb, c->pos_b);
     for (int i = 0; i < n; i++) {
         float ia = c->inc_a, ib = c->inc_b, la = c->lvl_a, lb = c->lvl_b;
         if (fm) {
@@ -566,18 +589,18 @@ static void voice_run(wt_engine_t *e, int v, const vctl_t *c, float *l, float *r
                 float m = polar(e->s.p, k, lfo_shape(sh[k], vo->lph[k], vo->lsh[k]) * dep[k], dep[k]);
                 if (c->pm_a[k] != 0) ia *= exp2_fast(c->pm_a[k] * m);
                 if (c->pm_b[k] != 0) ib *= exp2_fast(c->pm_b[k] * m);
-                if (c->am_a[k] != 0) la *= fmaxf(0, 1 + c->am_a[k] * m);
-                if (c->am_b[k] != 0) lb *= fmaxf(0, 1 + c->am_b[k] * m);
+                if (c->am_a[k] != 0) la *= maxf(0, 1 + c->am_a[k] * m);
+                if (c->am_b[k] != 0) lb *= maxf(0, 1 + c->am_b[k] * m);
                 float ph = vo->lph[k] + c->ainc[k];
                 if (ph >= 1) {
-                    ph -= floorf(ph);
+                    ph -= ffloor(ph);
                     vo->lsh[k] = (float)(int32_t)rnd(&e->seed) * (1.0f / 2147483648.0f);
                 }
                 vo->lph[k] = ph;
             }
         }
-        float a = wt_read(wa, pha, c->pos_a);
-        float b = wt_read(wb, phb, c->pos_b);
+        float a = wt_read_at(&fa, pha);
+        float b = wt_read_at(&fb, phb);
         pha += ia;
         if (pha >= 1) pha -= 1;
         phb += ib;
@@ -683,7 +706,7 @@ void wt_render(wt_engine_t *e, float *l, float *r, int n) {
             r[done + i] += br[i];
             float x = 0.5f * (bl[i] + br[i]);
             e->scope[e->scope_w++ % WT_SCOPE] = x;
-            pk = fmaxf(pk, fmaxf(fabsf(bl[i]), fabsf(br[i])));
+            pk = maxf(pk, maxf(fabsf(bl[i]), fabsf(br[i])));
         }
         e->oleft -= m;
         done += m;
