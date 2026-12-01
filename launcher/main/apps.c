@@ -135,11 +135,20 @@ static uint32_t slot_image_len(const esp_partition_t *p) {
 // The slot's app in /files/apps isn't a short copy (one cut short by a power
 // off or crash before this check existed). A missing file is fine: the user
 // deleted it, and it stays deleted.
+// The file in /files/apps that a slot's app is exported to is fine as it is
+// unless it is a damaged copy of *that same build* (a copy cut short).
+// Another build under the name - a newer studio.bin uploaded from the web
+// page - is the user's: it must never be replaced by the slot's older one.
 static bool export_ok(const esp_app_desc_t *d, uint32_t size) {
     char path[160];
     snprintf(path, sizeof path, TULIP_APPS_DIR "/%s.bin", d->project_name);
     struct stat st;
-    return stat(path, &st) != 0 || (uint32_t)st.st_size == size;
+    if (stat(path, &st) != 0) return true;   // none: nothing to repair
+    app_info_t info;
+    uint32_t fsize;
+    if (!apps_read_info(path, &info, &fsize)) return false;   // not an app any more: repair it
+    if (memcmp(info.elf_sha, d->app_elf_sha256, 32) != 0) return true;   // another build: leave it
+    return fsize == size;   // this build: complete?
 }
 
 // A slot holds an app nobody knows about (preloaded at first flash, or the
@@ -161,8 +170,12 @@ static void adopt_slot(int i, const esp_partition_t *p, const esp_app_desc_t *d,
     // A copy cut short (power off, a crash) left a short file behind, which
     // the launcher can't read as an app: only a complete one counts. The
     // copy goes to a temporary name, renamed once it is all there.
-    struct stat st;
-    if (stat(path, &st) == 0 && (uint32_t)st.st_size == len) return;   // already there
+    // there already, or another build of it there (the user's newer upload):
+    // the slot goes in the table, the file stays as it is
+    if (export_ok(d, len)) {
+        struct stat st;
+        if (stat(path, &st) == 0) return;
+    }
     char tmp[168];
     snprintf(tmp, sizeof tmp, "%s.part", path);
     FILE *f = fopen(tmp, "wb");
