@@ -1,5 +1,18 @@
 # Release notes
 
+## Next (not released yet)
+
+### New apps
+
+* **PLAITS** ([docs](PLAITS.md)): Mutable Instruments' Plaits macro oscillator, laid out
+  like VCV Rack's Macro Oscillator 2.
+  * All 16 models, in two banks: pitched, and noise and drums.
+  * FREQUENCY, HARMONICS, TIMBRE and MORPH; the three envelope amounts; and the low-pass
+    gate's colour and decay.
+  * Notes from MIDI IN or a Studio track. TRIG mode pings the gate; GATE mode sounds
+    while a key is held.
+  * 29 factory presets plus your own.
+
 ## v2.2.0
 
 Tulip Studio `2.2.0`, launcher `1.1.0`. Each build shows its exact version, with the commit it

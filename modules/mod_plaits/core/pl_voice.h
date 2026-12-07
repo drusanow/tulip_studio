@@ -35,6 +35,7 @@ typedef struct pl_voice pl_voice_t;
 
 // alloc: where the voice and its 16 KB working buffer go (PSRAM on the Tulip)
 pl_voice_t *pl_voice_new(void *(*alloc)(size_t bytes));
+void pl_voice_free(pl_voice_t *v, void (*release)(void *));
 // n <= PL_BLOCK frames of out and aux, -1..1
 void pl_voice_render(pl_voice_t *v, const pl_patch_t *p, const pl_mod_t *m, float *out, float *aux, int n);
 int pl_voice_engine(const pl_voice_t *v);   // the engine sounding

@@ -16,7 +16,7 @@ SRC = $(ENGINE)/seq_engine.c $(ENGINE)/seq_model.c $(ENGINE)/seq_clock.c $(HAL)/
       $(STUDIO)/src/tclock.c $(STUDIO)/src/midi_parse.c
 HDR = $(wildcard $(ENGINE)/*.h)
 
-all: build/test_engine build/test_midi_touch build/test_launcher build/test_studio build/test_gx build/gx_tool build/test_sloe build/test_wavetron build/test_d9 build/test_s101 build/test_juno build/test_dx7 build/test_euclid build/gamma9001.bin build/sim
+all: build/test_engine build/test_midi_touch build/test_launcher build/test_studio build/test_gx build/gx_tool build/test_sloe build/test_wavetron build/test_d9 build/test_s101 build/test_juno build/test_dx7 build/test_euclid build/test_plaits build/gamma9001.bin build/sim
 
 build/test_engine: test_engine.c $(SRC) $(HDR) $(ENGINE)/seq_json.c
 	@mkdir -p build
@@ -87,6 +87,19 @@ build/sim: sim.c $(SRC) $(HDR)
 	@mkdir -p build
 	$(CC) $(CFLAGS) -o $@ sim.c $(SRC) -lm
 
+# PLAITS: the Plaits DSP is C++ (TEST: stmlib's portable code, not ARM assembly)
+PL = ../modules/mod_plaits
+PL_CC = $(shell find $(PL)/third_party/plaits/dsp -name '*.cc') $(PL)/third_party/plaits/resources.cc \
+	$(PL)/third_party/stmlib/dsp/units.cc $(PL)/third_party/stmlib/dsp/atan.cc \
+	$(PL)/third_party/stmlib/utils/random.cc $(PL)/core/pl_voice.cc
+CXX ?= g++
+build/test_plaits: test_plaits.c $(PL)/core/pl_patch.c $(PL)/core/pl_patch.h $(PL)/core/pl_voice.h $(PL_CC)
+	@mkdir -p build
+	$(CC) $(CFLAGS) -I$(PL)/core -c test_plaits.c -o build/test_plaits.o
+	$(CC) $(CFLAGS) -I$(PL)/core -c $(PL)/core/pl_patch.c -o build/pl_patch.o
+	$(CXX) -O2 -g -std=gnu++14 -DTEST -w -fsanitize=address,undefined -I$(PL)/third_party -I$(PL)/core \
+		-o $@ build/test_plaits.o build/pl_patch.o $(PL_CC) -lm
+
 test: all
 	./build/test_engine
 	./build/test_midi_touch
@@ -100,6 +113,7 @@ test: all
 	./build/test_juno
 	./build/test_dx7
 	./build/test_euclid
+	./build/test_plaits
 	python3 gx_parity.py
 	python3 py_parity.py
 

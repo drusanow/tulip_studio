@@ -6,7 +6,7 @@ with no MicroPython or AMY.
 **One set of apps, two ways to run them.** The start page has two sections:
 
 * **The apps, each on its own:** metroseq and SEQ101 (sequencers), GinTonix and Drumster9 (drum
-  machines), Sloe, Wavetron, JUNO-6 and DX7 (synths), and EUCLID (rhythm sequencer).
+  machines), Sloe, Wavetron, JUNO-6, DX7 and PLAITS (synths), and EUCLID (rhythm sequencer).
 * **STUDIO:** the same apps together on one clock. Every app starts off; you switch on
   the ones you want.
 
@@ -44,10 +44,10 @@ tried on a Tulip).
     audio time.
   * Switch between them with the blue square, as on the original Tulip.
   * Tags: metroseq and SEQ101 (SEQUENCER, CV), GinTonix and Drumster9 (DRUMS), Sloe,
-    Wavetron, JUNO-6 and DX7 (SYNTH).
+    Wavetron, JUNO-6, DX7 and PLAITS (SYNTH).
   * One tempo and transport, MIDI clock / Start / Stop for all of them.
   * A mixer on the Studio home page: a level, mute and peak meter per app.
-  * Every sequencer's tracks can play a synth on the Tulip (Sloe, Wavetron, JUNO-6, DX7),
+  * Every sequencer's tracks can play a synth on the Tulip (Sloe, Wavetron, JUNO-6, DX7, PLAITS),
     or go out of MIDI OUT.
   * **Studio patches:** the whole session - tempo, apps, mixer, routing, and every app's
     sounds, patterns and presets - saved to one JSON file and loaded back.
@@ -103,6 +103,11 @@ tried on a Tulip).
   number of hits spread over its steps, turned, at its own rate (1/32 to 1/4, triplets),
   with velocity, chance and gate; it plays a drum machine's lane, a synth, or MIDI OUT,
   set on its SETTINGS page.
+* **[PLAITS](docs/PLAITS.md)**: Mutable Instruments' Plaits macro oscillator, laid out
+  like VCV's Macro Oscillator 2.
+  * 16 models (VA, FM, chords, speech, strings, drums ...), with HARMONICS, TIMBRE, MORPH,
+    the three envelope amounts and the low-pass gate.
+  * Factory presets plus your own, and MIDI in.
 * **[`docs/templates/mod_example`](docs/templates/mod_example)**: the smallest complete
   app, as a template.
 
@@ -119,6 +124,8 @@ tried on a Tulip).
 | ![juno](docs/img/juno_1_panel.png) | ![dx7](docs/img/dx7_1_panel.png) |
 | **EUCLID** | **DX7: EDIT** |
 | ![euclid](docs/img/euclid_1_rings.png) | ![dx7 edit](docs/img/dx7_4_edit.png) |
+| **PLAITS** | |
+| ![plaits](docs/img/plaits_1_panel.png) | |
 
 *(Device screens are rendered from the real UI code by `tools/ui_preview`.)*
 
@@ -128,6 +135,9 @@ tried on a Tulip).
   is ported to Tulip Studio here.
 * **AMY** (Brian Whitman and Daniel PW Ellis, MIT licence): the JUNO-6 and DX7 patches,
   their curves and the reverb, and the Gamma 9001 drum samples.
+* **PLAITS** uses Mutable Instruments' Plaits DSP and stmlib by **Émilie Gillet** (MIT
+  licence, `modules/mod_plaits/third_party/LICENSE`). The controls follow VCV Rack's
+  Macro Oscillator 2 (Audible Instruments).
 
 What changed in each version: **[docs/RELEASES.md](docs/RELEASES.md)**.
 
@@ -147,6 +157,7 @@ modules/               the apps (each an ESP-IDF component with an app.json)
   mod_juno/            the Juno-style polysynth: core/ (host-tested)
   mod_dx7/             the FM synth: core/ (host-tested)
   mod_euclid/          the Euclidean rhythm sequencer: core/ (host-tested)
+  mod_plaits/          the macro oscillator: core/ (host-tested), third_party/ (Plaits DSP)
 components/
   tulip_studio/        the runtime: master clock, real-time task, MIDI in/out, the CV
                        clock, audio mixer, routing, the squares and the home page

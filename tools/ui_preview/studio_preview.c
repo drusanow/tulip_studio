@@ -19,6 +19,7 @@
 #include "mod_juno.h"
 #include "mod_dx7.h"
 #include "mod_euclid.h"
+#include "mod_plaits.h"
 #include "s1_app.h"
 #include "d9_app.h"
 #include "platform/preview_audio.h"
@@ -152,8 +153,8 @@ int main(void) {
     hx_init();
     hx_poll = shell_ui_poll;
     static const tmod_t *const mods[] = {&mod_metroseq, &mod_gintonix, &mod_sloe, &mod_wavetron,
-                                         &mod_drumster9, &mod_seq101, &mod_dx7, &mod_euclid, &mod_juno};
-    studio_run(mods, 9);
+                                         &mod_drumster9, &mod_seq101, &mod_dx7, &mod_euclid, &mod_juno, &mod_plaits};
+    studio_run(mods, 10);
     g_cfg.shown = -1;   // start on the home page
     g_cfg.bpm_x100 = 12400;
     studio_route_set(0, 0, 2);            // TRK 1 -> SLOE
@@ -166,7 +167,7 @@ int main(void) {
         char err[64] = "";
         bool ok = studio_patch_load(getenv("PATCH_COLD"), err, sizeof err);
         hx_pump(200);
-        for (int i = 0; i < 9; i++) { studio_show_module(i); hx_pump(30); }
+        for (int i = 0; i < 10; i++) { studio_show_module(i); hx_pump(30); }
         // and every app's audio for a few seconds, with notes in
         float l[48], r[48];
         studio_block_t b = {.n = 48};
@@ -479,6 +480,15 @@ int main(void) {
     hx_pump(100);
     hx_save("juno_3_panel_a22");
 
+    // PLAITS: the panel, then MODAL with a note played
+    studio_show_module(9);
+    hx_pump(100);
+    hx_save("plaits_1_panel");
+    hx_tap(12 + 4 * 126 + 60, 88 + 44 + 19);  // MODAL
+    hx_tap(12 + 30, 470 + 60);                // C3
+    hx_pump(100);
+    hx_save("plaits_2_modal");
+
     // a Studio patch: SAVE AS... with its keyboard, then it's in the list
     studio_show_home();
     hx_pump(100);
@@ -495,7 +505,7 @@ int main(void) {
         if (extra) {
             ok = studio_patch_load(extra, err, sizeof err);
             hx_pump(100);
-            for (int i = 0; i < 9; i++) { studio_show_module(i); hx_pump(30); }
+            for (int i = 0; i < 10; i++) { studio_show_module(i); hx_pump(30); }
         }
         hx_pump(100);
         printf("patch load: %s %s\n", ok ? "ok" : "FAILED", err);

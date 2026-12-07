@@ -11,6 +11,7 @@ S1M  = ../../modules/mod_seq101
 JNM  = ../../modules/mod_juno
 DXM  = ../../modules/mod_dx7
 EUM  = ../../modules/mod_euclid
+PLM  = ../../modules/mod_plaits
 ST   = ../../components/tulip_studio
 CJ   = ../../tests/vendor/cjson
 LA   = ../../launcher/main
@@ -26,8 +27,8 @@ ST_SRC = studio_preview.c studio_stubs.c $(ST)/src/shell.c $(ST)/src/widgets.c $
          $(wildcard $(D9M)/core/*.c) $(D9M)/d9_mod.c $(wildcard $(D9M)/ui/*.c) \
          $(wildcard $(S1M)/core/*.c) $(S1M)/s1_mod.c $(wildcard $(S1M)/ui/*.c) \
          $(wildcard $(JNM)/core/*.c) $(JNM)/jn_mod.c $(wildcard $(DXM)/core/*.c) $(DXM)/dx_mod.c \
-         $(EUM)/core/eu_model.c $(EUM)/eu_mod.c
-ST_INC = -I$(EUM) -I$(JNM) -I$(DXM) -I$(S1M) -I$(S1M)/core -I$(S1M)/ui -I$(D9M) -I$(D9M)/core -I$(D9M)/ui -I$(MS) -I$(MS)/platform -I$(GXM) -I$(GXM)/core -I$(GXM)/ui -I$(SLM) -I$(WTM) -I$(WTM)/core -I$(WTM)/ui -I$(ST)/include \
+         $(EUM)/core/eu_model.c $(EUM)/eu_mod.c $(PLM)/core/pl_patch.c $(PLM)/plt_mod.c
+ST_INC = -I$(PLM) -I$(PLM)/core -I$(EUM) -I$(JNM) -I$(DXM) -I$(S1M) -I$(S1M)/core -I$(S1M)/ui -I$(D9M) -I$(D9M)/core -I$(D9M)/ui -I$(MS) -I$(MS)/platform -I$(GXM) -I$(GXM)/core -I$(GXM)/ui -I$(SLM) -I$(WTM) -I$(WTM)/core -I$(WTM)/ui -I$(ST)/include \
          -I$(ST)/src -I$(CJ) -DTULIP_FS_ROOT=\"files\"
 LA_SRC = launcher_preview.c $(wildcard $(LA)/ui/*.c) $(wildcard $(LA)/core/*.c) $(HAL_UI)
 
@@ -48,8 +49,20 @@ build/liblvgl.a: build/lv_conf.h
 	  echo "$$f"; done | xargs -P8 -I{} sh -c 'cc $(BASE:-I%=-I$(abspath .)/%) -c {} -o $$(echo {} | md5sum | cut -c1-16).o'
 	ar rcs $@ build/obj/*.o
 
-build/studio_preview: build/liblvgl.a $(ST_SRC) harness.h ../../tests/build/gamma9001.bin
-	cc $(BASE) $(ST_INC) -o $@ $(ST_SRC) build/liblvgl.a -lm
+# PLAITS's DSP is C++
+PL_CC = $(shell find $(PLM)/third_party/plaits/dsp -name '*.cc') $(PLM)/third_party/plaits/resources.cc \
+	$(PLM)/third_party/stmlib/dsp/units.cc $(PLM)/third_party/stmlib/dsp/atan.cc \
+	$(PLM)/third_party/stmlib/utils/random.cc $(PLM)/core/pl_voice.cc
+PL_FLAGS = -O2 -std=gnu++14 -DTEST -w -I$(PLM)/third_party -I$(PLM)/core
+build/libplaits.a: $(PL_CC)
+	mkdir -p build/plobj
+	for f in $(PL_CC); do g++ $(PL_FLAGS) -c $$f -o build/plobj/$$(basename $$f).o || exit 1; done
+	ar rcs $@ build/plobj/*.o
+
+build/studio_preview: build/liblvgl.a build/libplaits.a $(ST_SRC) harness.h ../../tests/build/gamma9001.bin
+	mkdir -p build/stobj
+	for f in $(ST_SRC); do cc $(BASE) $(ST_INC) -c $$f -o build/stobj/$$(basename $$f).o || exit 1; done
+	g++ -o $@ build/stobj/*.o build/liblvgl.a build/libplaits.a -lm
 
 build/launcher_preview: build/liblvgl.a $(LA_SRC) harness.h
 	cc $(BASE) -I$(LA) -I$(LA)/ui -I$(LA)/core -o $@ $(LA_SRC) build/liblvgl.a -lm

@@ -15,20 +15,6 @@ struct pl_voice {
 
 extern "C" {
 
-const char *const PL_ENGINE_NAMES[PL_ENGINES] = {
-    "VA",      "WAVESHAPE", "FM",    "FORMANT", "HARMONIC", "WAVETABLE", "CHORDS", "SPEECH",
-    "SWARM",   "NOISE",     "DUST",  "STRING",  "MODAL",    "BASS DRUM", "SNARE",  "HI-HAT",
-};
-
-const char *const PL_ENGINE_LONG[PL_ENGINES] = {
-    "Pair of classic waveforms",   "Waveshaping oscillator",  "Two operator FM",
-    "Granular formant oscillator", "Harmonic oscillator",     "Wavetable oscillator",
-    "Chords",                      "Vowel and speech synthesis", "Granular cloud",
-    "Filtered noise",              "Particle noise",          "Inharmonic string modeling",
-    "Modal resonator",             "Analog bass drum",        "Analog snare drum",
-    "Analog hi-hat",
-};
-
 pl_voice_t *pl_voice_new(void *(*alloc)(size_t bytes)) {
     void *mem = alloc(sizeof(pl_voice));
     char *shared = static_cast<char *>(alloc(PL_SHARED_BYTES));
@@ -38,6 +24,14 @@ pl_voice_t *pl_voice_new(void *(*alloc)(size_t bytes)) {
     stmlib::BufferAllocator a(shared, PL_SHARED_BYTES);
     v->voice.Init(&a);
     return v;
+}
+
+void pl_voice_free(pl_voice_t *v, void (*release)(void *)) {
+    if (!v) return;
+    char *shared = v->shared;
+    v->~pl_voice();
+    release(shared);
+    release(v);
 }
 
 void pl_voice_render(pl_voice_t *v, const pl_patch_t *p, const pl_mod_t *m, float *out, float *aux, int n) {
