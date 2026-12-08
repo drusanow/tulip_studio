@@ -130,6 +130,28 @@ static void test_appimg(void) {
 }
 
 // Tulip Studio's app list, right after the app description
+static void test_newer(void) {
+    app_info_t a = {0}, b = {0};
+    strcpy(a.version, "2.2.0-4582050"); strcpy(a.date, "Dec  8 2026"); strcpy(a.time, "03:59:02");
+    b = a;
+    CHECK(appimg_newer(&a, &b) == 0, "same build: neither");
+    strcpy(b.time, "04:00:00");
+    CHECK(appimg_newer(&a, &b) < 0 && appimg_newer(&b, &a) > 0, "later time wins");
+    strcpy(b.date, "Nov 30 2026"); strcpy(b.time, "23:00:00");
+    CHECK(appimg_newer(&a, &b) > 0, "later day wins");
+    strcpy(b.date, "Jan  2 2027");
+    CHECK(appimg_newer(&a, &b) < 0, "later year wins");
+    strcpy(b.version, "2.1.9-abc"); 
+    CHECK(appimg_newer(&a, &b) > 0, "later release wins over a later date");
+    strcpy(b.version, "2.10.0");
+    CHECK(appimg_newer(&a, &b) < 0, "2.10 is after 2.2");
+    strcpy(b.version, "2.2.0-1111111"); strcpy(b.date, "");
+    CHECK(appimg_newer(&a, &b) == 0, "no date: can't tell");
+    strcpy(b.version, "dev"); strcpy(b.date, "Dec  9 2026");
+    CHECK(appimg_newer(&a, &b) < 0, "no version number: the date decides");
+    printf("appimg: newer build ok\n");
+}
+
 static void test_manifest(void) {
     static uint8_t b[APP_MANIFEST_END + 16];
     app_manifest_t m;
@@ -220,6 +242,7 @@ static void test_slots(void) {
 int main(void) {
     test_paths();
     test_appimg();
+    test_newer();
     test_manifest();
     test_app_json();
     test_slots();

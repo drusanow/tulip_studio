@@ -2,7 +2,8 @@
 
 A macro oscillator: Mutable Instruments' **Plaits**, as in VCV Rack's *Macro Oscillator 2*
 (Audible Instruments), laid out for the Tulip. One voice, with 16 synthesis models, a
-low-pass gate and an internal envelope. It plays notes from MIDI IN, or from a sequencer
+low-pass gate and an internal envelope, then a filter and a modulation matrix the module
+doesn't have. It plays notes from MIDI IN, or from a sequencer
 track routed to it in the Studio.
 
 ![PLAITS](img/plaits_1_panel.png)
@@ -28,8 +29,42 @@ The controls are the module's:
 * **GATE** works as if only V/OCT were patched. The oscillator sounds while a key is held:
   the LPG is open and the envelope amounts do nothing.
 
+**MIDI IN** (`-` CH `+`) is on the NOTES row.
+
 Only one note sounds at a time. While you hold several keys, the last one plays; letting it
 go returns to the one before, without a new trigger.
+
+## FILTER
+
+![FILTER](img/plaits_3_filter.png)
+
+A filter after the oscillator, before LEVEL. **OFF** (the default, and every factory
+preset) sounds as the module does.
+
+* **Types:** OFF, LP12, LP24 (two stages), BP, HP, NOTCH. The graph shows the response.
+* **CUTOFF** 20 Hz to 20 kHz, **RESONANCE**, and **DRIVE**, a soft clip before the filter.
+* **ENV AMT** moves the cutoff up to 8 octaves either way, with the filter envelope
+  (ATTACK, DECAY, SUSTAIN, RELEASE). It starts with each note and releases with the key.
+* **KBD TRACK** (-100% to +100%) makes the cutoff follow the note; **VELOCITY** opens
+  it with harder notes.
+
+## MOD
+
+![MOD](img/plaits_4_mod.png)
+
+As on ENSEMBLE: two LFOs, a mod envelope and six slots.
+
+* **LFO 1** and **LFO 2:** 0.02 to 20 Hz; SINE, TRI, SAW, SQUARE or S+H (a new random
+  value each cycle).
+* **MOD ENV:** ATTACK and DECAY, started by each note.
+* **Each slot** has a SOURCE, a DESTINATION and an AMOUNT (-100% to +100%).
+  * Sources: LFO 1, LFO 2, MOD ENV, FILT ENV, VELOCITY, WHEEL (MIDI CC 1), RANDOM (a new
+    value each note) and KEY (the note, around middle C).
+  * Destinations: PITCH (full amount is an octave), HARMONICS, TIMBRE, MORPH, LPG
+    COLOUR, LPG DECAY, CUTOFF, RESONANCE, DRIVE and LEVEL. The rest move their knob
+    across its full range at full amount.
+
+Presets and Studio patches keep the filter and the modulation.
 
 ## The models
 
@@ -70,6 +105,9 @@ go returns to the one before, without a new trigger.
 * The DSP is the open-source Plaits code by Émilie Gillet (MIT licence), from
   `pichenettes/eurorack`. VCV's GPL module code was only used as a reference for the
   controls.
+* The voice is the original Plaits v1.0 code, unchanged apart from the lines below. Played
+  side by side with the same code at 48 kHz, the models' spectra and envelopes match
+  within a fraction of a dB.
 * The DSP runs at 44.1 kHz, the Studio's rate. The original's 48 kHz constants are changed
   and marked `Tulip Studio` in the source.
 * The CHORDS engine's setup read past the end of its chord table. This is fixed and marked.

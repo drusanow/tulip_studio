@@ -136,9 +136,10 @@ static uint32_t slot_image_len(const esp_partition_t *p) {
 // off or crash before this check existed). A missing file is fine: the user
 // deleted it, and it stays deleted.
 // The file in /files/apps that a slot's app is exported to is fine as it is
-// unless it is a damaged copy of *that same build* (a copy cut short).
-// Another build under the name - a newer studio.bin uploaded from the web
-// page - is the user's: it must never be replaced by the slot's older one.
+// unless it is a damaged copy of *that same build* (a copy cut short), or an
+// older build than the slot's (a full image flashed over an earlier upload).
+// A newer build there - a studio.bin uploaded from the web page - is the
+// user's: it must never be replaced by the slot's older one.
 static bool export_ok(const esp_app_desc_t *d, uint32_t size) {
     char path[160];
     snprintf(path, sizeof path, TULIP_APPS_DIR "/%s.bin", d->project_name);
@@ -147,7 +148,13 @@ static bool export_ok(const esp_app_desc_t *d, uint32_t size) {
     app_info_t info;
     uint32_t fsize;
     if (!apps_read_info(path, &info, &fsize)) return false;   // not an app any more: repair it
-    if (memcmp(info.elf_sha, d->app_elf_sha256, 32) != 0) return true;   // another build: leave it
+    if (memcmp(info.elf_sha, d->app_elf_sha256, 32) != 0) {   // another build: the newer stays
+        app_info_t slot = {0};
+        snprintf(slot.version, sizeof slot.version, "%s", d->version);
+        snprintf(slot.date, sizeof slot.date, "%s", d->date);
+        snprintf(slot.time, sizeof slot.time, "%s", d->time);
+        return appimg_newer(&slot, &info) <= 0;
+    }
     return fsize == size;   // this build: complete?
 }
 

@@ -28,7 +28,7 @@ ST_SRC = studio_preview.c studio_stubs.c $(ST)/src/shell.c $(ST)/src/widgets.c $
          $(wildcard $(D9M)/core/*.c) $(D9M)/d9_mod.c $(wildcard $(D9M)/ui/*.c) \
          $(wildcard $(S1M)/core/*.c) $(S1M)/s1_mod.c $(wildcard $(S1M)/ui/*.c) \
          $(wildcard $(JNM)/core/*.c) $(JNM)/jn_mod.c $(wildcard $(DXM)/core/*.c) $(DXM)/dx_mod.c \
-         $(EUM)/core/eu_model.c $(EUM)/eu_mod.c $(PLM)/core/pl_patch.c $(PLM)/plt_mod.c \
+         $(EUM)/core/eu_model.c $(EUM)/eu_mod.c $(PLM)/core/pl_patch.c $(PLM)/core/pl_fx.c $(PLM)/plt_mod.c \
          $(ENM)/core/en_synth.c $(ENM)/ens_mod.c
 ST_INC = -I$(ENM) -I$(ENM)/core -I$(PLM) -I$(PLM)/core -I$(EUM) -I$(JNM) -I$(DXM) -I$(S1M) -I$(S1M)/core -I$(S1M)/ui -I$(D9M) -I$(D9M)/core -I$(D9M)/ui -I$(MS) -I$(MS)/platform -I$(GXM) -I$(GXM)/core -I$(GXM)/ui -I$(SLM) -I$(WTM) -I$(WTM)/core -I$(WTM)/ui -I$(ST)/include \
          -I$(ST)/src -I$(CJ) -DTULIP_FS_ROOT=\"files\"

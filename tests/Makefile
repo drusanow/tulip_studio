@@ -93,12 +93,13 @@ PL_CC = $(shell find $(PL)/third_party/plaits/dsp -name '*.cc') $(PL)/third_part
 	$(PL)/third_party/stmlib/dsp/units.cc $(PL)/third_party/stmlib/dsp/atan.cc \
 	$(PL)/third_party/stmlib/utils/random.cc $(PL)/core/pl_voice.cc
 CXX ?= g++
-build/test_plaits: test_plaits.c $(PL)/core/pl_patch.c $(PL)/core/pl_patch.h $(PL)/core/pl_voice.h $(PL_CC)
+build/test_plaits: test_plaits.c $(PL)/core/pl_patch.c $(PL)/core/pl_fx.c $(PL)/core/pl_patch.h $(PL)/core/pl_voice.h $(PL_CC)
 	@mkdir -p build
 	$(CC) $(CFLAGS) -I$(PL)/core -c test_plaits.c -o build/test_plaits.o
 	$(CC) $(CFLAGS) -I$(PL)/core -c $(PL)/core/pl_patch.c -o build/pl_patch.o
+	$(CC) $(CFLAGS) -I$(PL)/core -c $(PL)/core/pl_fx.c -o build/pl_fx.o
 	$(CXX) -O2 -g -std=gnu++14 -DTEST -w -fsanitize=address,undefined -I$(PL)/third_party -I$(PL)/core \
-		-o $@ build/test_plaits.o build/pl_patch.o $(PL_CC) -lm
+		-o $@ build/test_plaits.o build/pl_patch.o build/pl_fx.o $(PL_CC) -lm
 
 # ENSEMBLE: the Ensemble Oscillator core is C++
 EN = ../modules/mod_ensemble

@@ -11,6 +11,9 @@
     gate's colour and decay.
   * Notes from MIDI IN or a Studio track. TRIG mode pings the gate; GATE mode sounds
     while a key is held.
+  * A FILTER page: LP12, LP24, BP, HP and NOTCH, with drive, key tracking and its own
+    envelope.
+  * A MOD page as on ENSEMBLE: two LFOs, a mod envelope and a 6-slot modulation matrix.
   * 29 factory presets plus your own.
 * **ENSEMBLE** ([docs](ENSEMBLE.md)): the 4ms Ensemble Oscillator as a polyphonic synth.
   * Each voice is an ensemble of oscillator pairs on one of 30 scales: ROOT, PITCH,
@@ -29,6 +32,9 @@
   tile.
 * MUTE works for every app: before, apps after the eighth (JUNO-6, PLAITS, ENSEMBLE)
   couldn't be muted.
+* **Launcher:** when a newly flashed `tulip-full.bin` holds a newer Tulip Studio than the
+  copy in `/files/apps` (an earlier upload), the newer one now replaces it. Before, an
+  uploaded `studio.bin` stayed, so a flashed update didn't show.
 * Every released app keeps its place in the Studio, not just the first six, so new apps
   don't move the ones you have.
 

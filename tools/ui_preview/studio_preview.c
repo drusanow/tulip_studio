@@ -514,6 +514,20 @@ int main(void) {
     hx_tap(12 + 30, 470 + 60);                // C3
     hx_pump(100);
     hx_save("plaits_2_modal");
+    hx_tap(198 + 36, 28);                     // FILTER
+    hx_tap(12 + 2 * 84 + 39, 57 + 29 + 18);   // LP24
+    hx_pump(100);
+    hx_save("plaits_3_filter");
+    hx_tap(274 + 28, 28);                     // MOD
+    hx_tap(172 + 18, 57 + 171 + 18);          // slot 1: LFO 1 ...
+    hx_tap(400 + 18, 57 + 171 + 18);          // ... -> MORPH
+    hx_tap(172 + 18, 57 + 171 + 37 + 18);     // slot 2: MOD ENV (LFO 1, LFO 2, MOD ENV)
+    hx_tap(172 + 18, 57 + 171 + 37 + 18);
+    hx_tap(172 + 18, 57 + 171 + 37 + 18);
+    for (int i = 0; i < 4; i++) hx_tap(400 + 18, 57 + 171 + 37 + 18);   // -> CUTOFF
+    hx_pump(100);
+    hx_save("plaits_4_mod");
+    hx_tap(128 + 33, 28);                     // PANEL
 
     // ENSEMBLE: its three pages, with a chord playing
     studio_show_module(10);

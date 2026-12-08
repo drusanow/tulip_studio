@@ -238,7 +238,8 @@ Build the image yourself with `tools/make_full_image.sh`.
 
 **Updating from an earlier image:** flashing the new `tulip-full.bin` keeps `/files`
 (the storage partition has the same place and size). The launcher copies the new
-`studio.bin` into `/files/apps`. The older per-app copies (`metroseq.bin`,
+`studio.bin` into `/files/apps` when it is newer than the copy there (by version, then
+build date), so an earlier upload doesn't hide it. A newer upload stays. The older per-app copies (`metroseq.bin`,
 `gintonix.bin` ...) are hidden from the start page, since Tulip Studio holds those apps
 now; delete them in FILES to free the space.
 

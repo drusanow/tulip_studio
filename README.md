@@ -107,6 +107,8 @@ tried on a Tulip).
   like VCV's Macro Oscillator 2.
   * 16 models (VA, FM, chords, speech, strings, drums ...), with HARMONICS, TIMBRE, MORPH,
     the three envelope amounts and the low-pass gate.
+  * A FILTER page (LP12, LP24, BP, HP, NOTCH, drive, its own envelope) and a MOD page
+    (two LFOs, a mod envelope and a 6-slot modulation matrix).
   * Factory presets plus your own, and MIDI in.
 * **[ENSEMBLE](docs/ENSEMBLE.md)**: the 4ms Ensemble Oscillator as a polyphonic synth.
   * Each voice is an ensemble of oscillator pairs on one of 30 scales, with cross FM,

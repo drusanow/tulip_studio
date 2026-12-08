@@ -36,6 +36,47 @@ bool appimg_parse(const uint8_t *buf, size_t len, app_info_t *out) {
     return out->name[0] != 0;
 }
 
+// "2.2.0-4582050" -> 2002000; 0 without a leading number
+static long ver_key(const char *v) {
+    long key = 0;
+    for (int part = 0; part < 3; part++) {
+        long n = 0;
+        if (*v < '0' || *v > '9') return part ? key * (part == 1 ? 1000000 : 1000) : 0;
+        while (*v >= '0' && *v <= '9') n = n * 10 + (*v++ - '0');
+        key = key * 1000 + (n > 999 ? 999 : n);
+        if (*v == '.') v++;
+        else if (part < 2) {
+            for (int k = part; k < 2; k++) key *= 1000;
+            return key;
+        }
+    }
+    return key;
+}
+
+// __DATE__ "Dec  8 2026" and __TIME__ "03:59:02" -> YYYYMMDDhhmmss; 0 if not
+static long long date_key(const char *date, const char *time) {
+    static const char M[] = "JanFebMarAprMayJunJulAugSepOctNovDec";
+    if (strlen(date) < 11 || strlen(time) < 8) return 0;
+    int mon = 0;
+    for (int i = 0; i < 12; i++)
+        if (!strncmp(date, M + 3 * i, 3)) mon = i + 1;
+    int day = (date[4] == ' ' ? 0 : date[4] - '0') * 10 + date[5] - '0';
+    int year = 0;
+    for (int i = 7; i < 11; i++) year = year * 10 + date[i] - '0';
+    int hh = (time[0] - '0') * 10 + time[1] - '0', mm = (time[3] - '0') * 10 + time[4] - '0',
+        ss = (time[6] - '0') * 10 + time[7] - '0';
+    if (!mon || day < 1 || day > 31 || year < 2000) return 0;
+    return ((((long long)year * 100 + mon) * 100 + day) * 100 + hh) * 10000 + mm * 100 + ss;
+}
+
+int appimg_newer(const app_info_t *a, const app_info_t *b) {
+    long va = ver_key(a->version), vb = ver_key(b->version);
+    if (va && vb && va != vb) return va > vb ? 1 : -1;
+    long long da = date_key(a->date, a->time), db = date_key(b->date, b->time);
+    if (!da || !db || da == db) return 0;
+    return da > db ? 1 : -1;
+}
+
 bool appimg_manifest(const uint8_t *buf, size_t len, app_manifest_t *out) {
     if (len < (size_t)APP_MANIFEST_END) return false;
     app_info_t info;

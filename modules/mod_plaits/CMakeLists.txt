@@ -9,7 +9,7 @@ set(PL_THIRD
     "third_party/stmlib/utils/random.cc")
 
 idf_component_register(
-    SRCS "plt_mod.c" "core/pl_patch.c" "core/pl_voice.cc" ${PL_THIRD}
+    SRCS "plt_mod.c" "core/pl_patch.c" "core/pl_fx.c" "core/pl_voice.cc" ${PL_THIRD}
     INCLUDE_DIRS "." "core"
     PRIV_INCLUDE_DIRS "third_party"
     REQUIRES tulip_studio lvgl json

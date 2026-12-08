@@ -27,6 +27,11 @@ typedef struct {
 // image with an app description.
 bool appimg_parse(const uint8_t *buf, size_t len, app_info_t *out);
 
+// Which of two builds of an app is newer: > 0 if a, < 0 if b, 0 if they
+// can't be told apart. The version's leading x.y.z decides first (a later
+// release wins), then the build date and time.
+int appimg_newer(const app_info_t *a, const app_info_t *b);
+
 // The list of apps inside a Tulip Studio image (tulip/app_manifest.h), from
 // the first APP_MANIFEST_END bytes of the file. False if it has none (any
 // other app). The strings come back terminated, the count within bounds.
