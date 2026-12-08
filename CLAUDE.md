@@ -74,8 +74,9 @@ tools/build_elf_app.sh modules/mod_<name>   # optional: the app as a loadable .e
   page.
 * Edit generated files (`apps.gen.c`, `abi_exports.c`), or the vendored
   components: `components/lvgl`, `components/mdns`, `components/elf_loader`.
-* Reorder the first six apps (`metroseq gintonix sloe wavetron drumster9 seq101`):
-  saved routes and patches go by position.
+* Reorder the released apps (the `known` list in `apps/studio/main/CMakeLists.txt`): the
+  saved session goes by position. New apps come after them; add one to the end of that
+  list when it ships.
 * Commit build output (`build/`, `*.bin`, `sdkconfig` under `apps/`).
 * Say something works on the Tulip when it has only built. Assistants have no
   hardware: say what was built and tested on the PC, and list what the person

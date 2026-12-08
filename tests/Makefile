@@ -16,7 +16,7 @@ SRC = $(ENGINE)/seq_engine.c $(ENGINE)/seq_model.c $(ENGINE)/seq_clock.c $(HAL)/
       $(STUDIO)/src/tclock.c $(STUDIO)/src/midi_parse.c
 HDR = $(wildcard $(ENGINE)/*.h)
 
-all: build/test_engine build/test_midi_touch build/test_launcher build/test_studio build/test_gx build/gx_tool build/test_sloe build/test_wavetron build/test_d9 build/test_s101 build/test_juno build/test_dx7 build/test_euclid build/test_plaits build/gamma9001.bin build/sim
+all: build/test_engine build/test_midi_touch build/test_launcher build/test_studio build/test_gx build/gx_tool build/test_sloe build/test_wavetron build/test_d9 build/test_s101 build/test_juno build/test_dx7 build/test_euclid build/test_plaits build/test_ensemble build/gamma9001.bin build/sim
 
 build/test_engine: test_engine.c $(SRC) $(HDR) $(ENGINE)/seq_json.c
 	@mkdir -p build
@@ -100,6 +100,18 @@ build/test_plaits: test_plaits.c $(PL)/core/pl_patch.c $(PL)/core/pl_patch.h $(P
 	$(CXX) -O2 -g -std=gnu++14 -DTEST -w -fsanitize=address,undefined -I$(PL)/third_party -I$(PL)/core \
 		-o $@ build/test_plaits.o build/pl_patch.o $(PL_CC) -lm
 
+# ENSEMBLE: the Ensemble Oscillator core is C++
+EN = ../modules/mod_ensemble
+EN_T = $(EN)/third_party/enosc
+EN_CC = $(EN)/core/en_osc.cc $(EN_T)/src/dynamic_data.cc $(EN_T)/easiglib/numtypes.cc \
+	$(EN_T)/easiglib/math.cc $(EN_T)/easiglib/dsp.cc $(EN_T)/data.cc
+build/test_ensemble: test_ensemble.c $(EN)/core/en_synth.c $(EN)/core/en_synth.h $(EN)/core/en_osc.h $(EN_CC)
+	@mkdir -p build
+	$(CC) $(CFLAGS) -I$(EN)/core -c test_ensemble.c -o build/test_ensemble.o
+	$(CC) $(CFLAGS) -I$(EN)/core -c $(EN)/core/en_synth.c -o build/en_synth.o
+	$(CXX) -O2 -g -std=gnu++17 -w -fsanitize=address,undefined -I$(EN_T) -I$(EN_T)/src -I$(EN_T)/easiglib \
+		-I$(EN)/core -o $@ build/test_ensemble.o build/en_synth.o $(EN_CC) -lm
+
 test: all
 	./build/test_engine
 	./build/test_midi_touch
@@ -114,6 +126,7 @@ test: all
 	./build/test_dx7
 	./build/test_euclid
 	./build/test_plaits
+	./build/test_ensemble
 	python3 gx_parity.py
 	python3 py_parity.py
 

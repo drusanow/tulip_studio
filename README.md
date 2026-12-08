@@ -6,7 +6,7 @@ with no MicroPython or AMY.
 **One set of apps, two ways to run them.** The start page has two sections:
 
 * **The apps, each on its own:** metroseq and SEQ101 (sequencers), GinTonix and Drumster9 (drum
-  machines), Sloe, Wavetron, JUNO-6, DX7 and PLAITS (synths), and EUCLID (rhythm sequencer).
+  machines), Sloe, Wavetron, JUNO-6, DX7, PLAITS and ENSEMBLE (synths), and EUCLID (rhythm sequencer).
 * **STUDIO:** the same apps together on one clock. Every app starts off; you switch on
   the ones you want.
 
@@ -44,10 +44,10 @@ tried on a Tulip).
     audio time.
   * Switch between them with the blue square, as on the original Tulip.
   * Tags: metroseq and SEQ101 (SEQUENCER, CV), GinTonix and Drumster9 (DRUMS), Sloe,
-    Wavetron, JUNO-6, DX7 and PLAITS (SYNTH).
+    Wavetron, JUNO-6, DX7, PLAITS and ENSEMBLE (SYNTH).
   * One tempo and transport, MIDI clock / Start / Stop for all of them.
   * A mixer on the Studio home page: a level, mute and peak meter per app.
-  * Every sequencer's tracks can play a synth on the Tulip (Sloe, Wavetron, JUNO-6, DX7, PLAITS),
+  * Every sequencer's tracks can play a synth on the Tulip (Sloe, Wavetron, JUNO-6, DX7, PLAITS, ENSEMBLE),
     or go out of MIDI OUT.
   * **Studio patches:** the whole session - tempo, apps, mixer, routing, and every app's
     sounds, patterns and presets - saved to one JSON file and loaded back.
@@ -108,6 +108,11 @@ tried on a Tulip).
   * 16 models (VA, FM, chords, speech, strings, drums ...), with HARMONICS, TIMBRE, MORPH,
     the three envelope amounts and the low-pass gate.
   * Factory presets plus your own, and MIDI in.
+* **[ENSEMBLE](docs/ENSEMBLE.md)**: the 4ms Ensemble Oscillator as a polyphonic synth.
+  * Each voice is an ensemble of oscillator pairs on one of 30 scales, with cross FM,
+    TWIST and WARP.
+  * Two LFOs, a modulation envelope and a 6-slot modulation matrix.
+  * AMY's reverb, factory presets plus your own, and MIDI in with the mod wheel.
 * **[`docs/templates/mod_example`](docs/templates/mod_example)**: the smallest complete
   app, as a template.
 
@@ -124,8 +129,8 @@ tried on a Tulip).
 | ![juno](docs/img/juno_1_panel.png) | ![dx7](docs/img/dx7_1_panel.png) |
 | **EUCLID** | **DX7: EDIT** |
 | ![euclid](docs/img/euclid_1_rings.png) | ![dx7 edit](docs/img/dx7_4_edit.png) |
-| **PLAITS** | |
-| ![plaits](docs/img/plaits_1_panel.png) | |
+| **PLAITS** | **ENSEMBLE** |
+| ![plaits](docs/img/plaits_1_panel.png) | ![ensemble](docs/img/ensemble_1_osc.png) |
 
 *(Device screens are rendered from the real UI code by `tools/ui_preview`.)*
 
@@ -138,6 +143,8 @@ tried on a Tulip).
 * **PLAITS** uses Mutable Instruments' Plaits DSP and stmlib by **Émilie Gillet** (MIT
   licence, `modules/mod_plaits/third_party/LICENSE`). The controls follow VCV Rack's
   Macro Oscillator 2 (Audible Instruments).
+* **ENSEMBLE** uses the 4ms Ensemble Oscillator firmware's DSP by **Matthias Puech and Dan
+  Green** (BSD licence, `modules/mod_ensemble/third_party/enosc/LICENSE`).
 
 What changed in each version: **[docs/RELEASES.md](docs/RELEASES.md)**.
 
@@ -158,6 +165,7 @@ modules/               the apps (each an ESP-IDF component with an app.json)
   mod_dx7/             the FM synth: core/ (host-tested)
   mod_euclid/          the Euclidean rhythm sequencer: core/ (host-tested)
   mod_plaits/          the macro oscillator: core/ (host-tested), third_party/ (Plaits DSP)
+  mod_ensemble/        the Ensemble Oscillator synth: core/ (host-tested), third_party/ (4ms DSP)
 components/
   tulip_studio/        the runtime: master clock, real-time task, MIDI in/out, the CV
                        clock, audio mixer, routing, the squares and the home page

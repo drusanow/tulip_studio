@@ -12,6 +12,7 @@ JNM  = ../../modules/mod_juno
 DXM  = ../../modules/mod_dx7
 EUM  = ../../modules/mod_euclid
 PLM  = ../../modules/mod_plaits
+ENM  = ../../modules/mod_ensemble
 ST   = ../../components/tulip_studio
 CJ   = ../../tests/vendor/cjson
 LA   = ../../launcher/main
@@ -27,8 +28,9 @@ ST_SRC = studio_preview.c studio_stubs.c $(ST)/src/shell.c $(ST)/src/widgets.c $
          $(wildcard $(D9M)/core/*.c) $(D9M)/d9_mod.c $(wildcard $(D9M)/ui/*.c) \
          $(wildcard $(S1M)/core/*.c) $(S1M)/s1_mod.c $(wildcard $(S1M)/ui/*.c) \
          $(wildcard $(JNM)/core/*.c) $(JNM)/jn_mod.c $(wildcard $(DXM)/core/*.c) $(DXM)/dx_mod.c \
-         $(EUM)/core/eu_model.c $(EUM)/eu_mod.c $(PLM)/core/pl_patch.c $(PLM)/plt_mod.c
-ST_INC = -I$(PLM) -I$(PLM)/core -I$(EUM) -I$(JNM) -I$(DXM) -I$(S1M) -I$(S1M)/core -I$(S1M)/ui -I$(D9M) -I$(D9M)/core -I$(D9M)/ui -I$(MS) -I$(MS)/platform -I$(GXM) -I$(GXM)/core -I$(GXM)/ui -I$(SLM) -I$(WTM) -I$(WTM)/core -I$(WTM)/ui -I$(ST)/include \
+         $(EUM)/core/eu_model.c $(EUM)/eu_mod.c $(PLM)/core/pl_patch.c $(PLM)/plt_mod.c \
+         $(ENM)/core/en_synth.c $(ENM)/ens_mod.c
+ST_INC = -I$(ENM) -I$(ENM)/core -I$(PLM) -I$(PLM)/core -I$(EUM) -I$(JNM) -I$(DXM) -I$(S1M) -I$(S1M)/core -I$(S1M)/ui -I$(D9M) -I$(D9M)/core -I$(D9M)/ui -I$(MS) -I$(MS)/platform -I$(GXM) -I$(GXM)/core -I$(GXM)/ui -I$(SLM) -I$(WTM) -I$(WTM)/core -I$(WTM)/ui -I$(ST)/include \
          -I$(ST)/src -I$(CJ) -DTULIP_FS_ROOT=\"files\"
 LA_SRC = launcher_preview.c $(wildcard $(LA)/ui/*.c) $(wildcard $(LA)/core/*.c) $(HAL_UI)
 
@@ -59,10 +61,20 @@ build/libplaits.a: $(PL_CC)
 	for f in $(PL_CC); do g++ $(PL_FLAGS) -c $$f -o build/plobj/$$(basename $$f).o || exit 1; done
 	ar rcs $@ build/plobj/*.o
 
-build/studio_preview: build/liblvgl.a build/libplaits.a $(ST_SRC) harness.h ../../tests/build/gamma9001.bin
+# ENSEMBLE's oscillator core is C++
+EN_T = $(ENM)/third_party/enosc
+EN_CC = $(ENM)/core/en_osc.cc $(EN_T)/src/dynamic_data.cc $(EN_T)/easiglib/numtypes.cc \
+	$(EN_T)/easiglib/math.cc $(EN_T)/easiglib/dsp.cc $(EN_T)/data.cc
+EN_FLAGS = -O2 -std=gnu++17 -w -I$(EN_T) -I$(EN_T)/src -I$(EN_T)/easiglib -I$(ENM)/core
+build/libensemble.a: $(EN_CC)
+	mkdir -p build/enobj
+	for f in $(EN_CC); do g++ $(EN_FLAGS) -c $$f -o build/enobj/$$(basename $$f).o || exit 1; done
+	ar rcs $@ build/enobj/*.o
+
+build/studio_preview: build/liblvgl.a build/libplaits.a build/libensemble.a $(ST_SRC) harness.h ../../tests/build/gamma9001.bin
 	mkdir -p build/stobj
 	for f in $(ST_SRC); do cc $(BASE) $(ST_INC) -c $$f -o build/stobj/$$(basename $$f).o || exit 1; done
-	g++ -o $@ build/stobj/*.o build/liblvgl.a build/libplaits.a -lm
+	g++ -o $@ build/stobj/*.o build/liblvgl.a build/libplaits.a build/libensemble.a -lm
 
 build/launcher_preview: build/liblvgl.a $(LA_SRC) harness.h
 	cc $(BASE) -I$(LA) -I$(LA)/ui -I$(LA)/core -o $@ $(LA_SRC) build/liblvgl.a -lm

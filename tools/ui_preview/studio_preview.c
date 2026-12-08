@@ -20,6 +20,7 @@
 #include "mod_dx7.h"
 #include "mod_euclid.h"
 #include "mod_plaits.h"
+#include "mod_ensemble.h"
 #include "s1_app.h"
 #include "d9_app.h"
 #include "platform/preview_audio.h"
@@ -153,8 +154,8 @@ int main(void) {
     hx_init();
     hx_poll = shell_ui_poll;
     static const tmod_t *const mods[] = {&mod_metroseq, &mod_gintonix, &mod_sloe, &mod_wavetron,
-                                         &mod_drumster9, &mod_seq101, &mod_dx7, &mod_euclid, &mod_juno, &mod_plaits};
-    studio_run(mods, 10);
+                                         &mod_drumster9, &mod_seq101, &mod_dx7, &mod_euclid, &mod_juno, &mod_plaits, &mod_ensemble};
+    studio_run(mods, 11);
     g_cfg.shown = -1;   // start on the home page
     g_cfg.bpm_x100 = 12400;
     studio_route_set(0, 0, 2);            // TRK 1 -> SLOE
@@ -167,7 +168,7 @@ int main(void) {
         char err[64] = "";
         bool ok = studio_patch_load(getenv("PATCH_COLD"), err, sizeof err);
         hx_pump(200);
-        for (int i = 0; i < 10; i++) { studio_show_module(i); hx_pump(30); }
+        for (int i = 0; i < 11; i++) { studio_show_module(i); hx_pump(30); }
         // and every app's audio for a few seconds, with notes in
         float l[48], r[48];
         studio_block_t b = {.n = 48};
@@ -489,6 +490,20 @@ int main(void) {
     hx_pump(100);
     hx_save("plaits_2_modal");
 
+    // ENSEMBLE: its three pages, with a chord playing
+    studio_show_module(10);
+    hx_pump(100);
+    hx_tap(12 + 30, 326 + 200);               // C3
+    hx_pump(50);
+    hx_save("ensemble_1_osc");
+    hx_tap(186 + 64 + 30, 28);                // MOD
+    hx_pump(50);
+    hx_save("ensemble_2_mod");
+    hx_tap(186 + 128 + 46, 28);               // AMP / FX
+    hx_pump(50);
+    hx_save("ensemble_3_amp");
+    hx_tap(186 + 30, 28);                     // OSC
+
     // a Studio patch: SAVE AS... with its keyboard, then it's in the list
     studio_show_home();
     hx_pump(100);
@@ -505,7 +520,7 @@ int main(void) {
         if (extra) {
             ok = studio_patch_load(extra, err, sizeof err);
             hx_pump(100);
-            for (int i = 0; i < 10; i++) { studio_show_module(i); hx_pump(30); }
+            for (int i = 0; i < 11; i++) { studio_show_module(i); hx_pump(30); }
         }
         hx_pump(100);
         printf("patch load: %s %s\n", ok ? "ok" : "FAILED", err);

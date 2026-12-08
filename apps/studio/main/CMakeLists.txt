@@ -7,9 +7,10 @@
 # gets, and the manifest the launcher reads out of studio.bin.
 set(mod_root "${CMAKE_CURRENT_LIST_DIR}/../../../modules")
 
-# The order is the Studio's: saved routes and patches go by position, so
-# the first six keep theirs and new apps come after, by name.
-set(known metroseq gintonix sloe wavetron drumster9 seq101)
+# The order is the Studio's: the saved session (open apps, routes) goes by
+# position, so every released app keeps its place - new ones come after,
+# by name. When an app ships, add it to the end of this list.
+set(known metroseq gintonix sloe wavetron drumster9 seq101 dx7 euclid juno plaits)
 file(GLOB jsons LIST_DIRECTORIES false "${mod_root}/mod_*/app.json")
 list(SORT jsons)
 set(found)

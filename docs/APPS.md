@@ -71,8 +71,10 @@ at start-up.
    * the module table `studio_run()` gets;
    * the **manifest**: the list of apps inside `studio.bin`, which the launcher reads.
 
-   The first six apps keep their places (saved routes and patches go by position).
-   New apps come after them, sorted by name. The image holds 16 apps at most.
+   The released apps keep their places: the `known` list in
+   `apps/studio/main/CMakeLists.txt`. The saved session (open apps, routes) goes by
+   position; Studio patches go by name. New apps come after them, sorted by name. Add
+   an app to the end of that list when it ships. The image holds 16 apps at most.
 3. Upload it:
    ```sh
    ../../tools/tulip.py --pin <PIN> push build/studio.bin --launch

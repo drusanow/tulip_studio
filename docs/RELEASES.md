@@ -12,6 +12,18 @@
   * Notes from MIDI IN or a Studio track. TRIG mode pings the gate; GATE mode sounds
     while a key is held.
   * 29 factory presets plus your own.
+* **ENSEMBLE** ([docs](ENSEMBLE.md)): the 4ms Ensemble Oscillator as a polyphonic synth.
+  * Each voice is an ensemble of oscillator pairs on one of 30 scales: ROOT, PITCH,
+    SPREAD, DETUNE, BALANCE, CROSS FM, TWIST and WARP, with the module's switches.
+  * Up to 6 voices, sharing 12 oscillator pairs.
+  * Two LFOs, a modulation envelope and a 6-slot modulation matrix (velocity, mod wheel,
+    random and key too).
+  * An amp envelope per voice, AMY's reverb, 16 factory presets plus your own.
+
+### Changes
+
+* Every released app keeps its place in the Studio, not just the first six, so new apps
+  don't move the ones you have.
 
 ## v2.2.0
 
