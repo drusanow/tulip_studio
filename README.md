@@ -7,8 +7,8 @@ with no MicroPython or AMY.
 
 * **The apps, each on its own:** metroseq and SEQ101 (sequencers), GinTonix and Drumster9 (drum
   machines), Sloe, Wavetron, JUNO-6, DX7, PLAITS and ENSEMBLE (synths), and EUCLID (rhythm sequencer).
-* **STUDIO:** the same apps together on one clock. Every app starts off; you switch on
-  the ones you want.
+* **STUDIO:** the same apps together on one clock. It opens on STUDIO SETUP, where you
+  pick the apps you want; the Studio page then shows only those.
 
 The apps are written once, against one runtime ([docs/APPS.md](docs/APPS.md)). Each
 gets the clock, MIDI and CV services for its role:
@@ -40,13 +40,13 @@ tried on a Tulip).
     a terminal (`tools/tulip.py`).
   * Settings, touch calibration, and a **debug REPL** (on screen and over USB serial).
 * **[Studio](docs/STUDIO.md)**: several apps running **at the same time on one clock**.
-  * ON / OFF for each app on the home page. Only the apps that are on use CPU, RAM or
-    audio time.
+  * STUDIO SETUP: pick the apps for the Studio, and come back to add or take out more at
+    any time. Only the apps you pick use CPU, RAM or audio time.
   * Switch between them with the blue square, as on the original Tulip.
   * Tags: metroseq and SEQ101 (SEQUENCER, CV), GinTonix and Drumster9 (DRUMS), Sloe,
     Wavetron, JUNO-6, DX7, PLAITS and ENSEMBLE (SYNTH).
   * One tempo and transport, MIDI clock / Start / Stop for all of them.
-  * A mixer on the Studio home page: a level, mute and peak meter per app.
+  * A mixer on the Studio home page: a level, mute, solo and peak meter per app.
   * Every sequencer's tracks can play a synth on the Tulip (Sloe, Wavetron, JUNO-6, DX7, PLAITS, ENSEMBLE),
     or go out of MIDI OUT.
   * **Studio patches:** the whole session - tempo, apps, mixer, routing, and every app's

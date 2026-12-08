@@ -163,7 +163,7 @@ int main(void) {
     preview_ui_create();
     preview_set_clock(true, false, false, 0);
     hx_pump(300);
-    hx_save("studio_0_home_all_off");   // the Studio starts with every app off
+    hx_save("studio_0_setup");   // the Studio starts on SETUP, no app picked
     if (getenv("PATCH_COLD")) {   // a project loaded straight after start-up, every app off
         char err[64] = "";
         bool ok = studio_patch_load(getenv("PATCH_COLD"), err, sizeof err);
@@ -196,9 +196,34 @@ int main(void) {
         printf("cold patch load: %s %s\n", ok ? "ok" : "FAILED", err);
         return 0;
     }
-    for (int i = 0; i < 9; i++) shell_set_open(i, true);
+    // SETUP: ADD on METROSEQ, GINTONIX, SLOE and ENSEMBLE
+#define ST_ADD(i) hx_tap(12 + ((i) % 4) * 252 + 122, 100 + ((i) % 12 / 4) * 134 + 101)
+    ST_ADD(0);
+    ST_ADD(1);
+    ST_ADD(2);
+    ST_ADD(10);
+    hx_pump(600);
+    hx_save("studio_0b_setup_picked");
+    hx_tap(877, 551);                         // GO TO STUDIO
     hx_pump(600);
     hx_save("studio_1_home");
+    hx_tap(705, 81);                          // + ADD / REMOVE APPS
+    ST_ADD(5);                                // SEQ101
+    ST_ADD(9);                                // PLAITS
+    ST_ADD(2);                                // SLOE again: take it out?
+    hx_pump(100);
+    hx_save("studio_1b_setup_take_out");
+    hx_tap(632, 346);                         // KEEP IT
+    hx_tap(877, 551);                         // BACK TO STUDIO
+    hx_tap(988, 81);                          // page 2
+    studio_mix_set_solo(10, true);
+    shell_set_open(10, true);                 // (refreshes the page)
+    hx_pump(600);
+    hx_save("studio_1c_home_page2");
+    studio_mix_set_solo(10, false);
+    for (int i = 0; i < 9; i++) shell_set_open(i, true);
+    hx_tap(988, 81);                          // back to page 1
+    hx_pump(300);
 
     // metroseq (its existing pictures)
     studio_show_module(0);

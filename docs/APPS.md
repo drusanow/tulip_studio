@@ -4,9 +4,9 @@ Every app in Tulip Studio is written once and runs two ways, with no extra code:
 
 * **On its own:** its tile on the launcher's start page. The Tulip runs just that app,
   full screen. The red square goes back to the launcher.
-* **In the Studio:** with the other apps on one master clock. Every app starts **OFF**.
-  You switch on the ones you want on the Studio home page, and only those use any CPU,
-  RAM or audio time.
+* **In the Studio:** with the other apps on one master clock. The Studio opens on STUDIO
+  SETUP, where you add the apps you want, and only those use any CPU, RAM or audio
+  time.
 
 This page is the contract an app must keep to work both ways.
 [`docs/templates/mod_example`](templates/mod_example) is a complete small app (a sine synth) to copy.
@@ -82,8 +82,8 @@ at start-up.
    You can also use the browser page at `http://tulip.local`.
 
    The launcher reads the new manifest. The app then has a tile on the start page, by
-   its role, and a tile on the Studio home page. The `<` `>` arrows page through the
-   apps four at a time.
+   its role, and a tile on STUDIO SETUP. Once added, it has a tile on the Studio home
+   page too.
 
 `studio.bin` must fit a 1.5 MB app slot (`tools/make_full_image.sh` checks this). With
 the five apps it is about 1.05 MB.
@@ -161,7 +161,7 @@ tmod_t mod_example = {
     .name = "example", .title = "EXAMPLE", .blurb = "...",
     .role = TMOD_SYNTH, .flags = TMOD_F_AUDIO | TMOD_F_NOTES_IN,
     .init = init,            // start-up: load settings, allocate
-    .rt_enable = enable,     // switched ON / OFF in the Studio
+    .rt_enable = enable,     // added to / taken out of the Studio
     .render = render,        // audio: ADD a block into l / r
     .note = note_in,         // a routed note: queue it
     .midi = midi_in,         // MIDI IN channel messages: queue them
@@ -175,19 +175,19 @@ tmod_t mod_example = {
 
 | Hook | Runs in | When |
 |---|---|---|
-| `init` | on its own: boot, before any task; in the Studio: the UI task, the first time the app is switched ON | once |
+| `init` | on its own: boot, before any task; in the Studio: the UI task, the first time the app is added | once |
 | `rt_init`, `sink.*`, `rt_next_due`, `rt_advance`, `rt_cmd`, `rt_poll` | rt task, core 1, priority 23 | after `init`, while the app has started |
-| `rt_enable(on)` | rt task | switched ON / OFF in the Studio (a sequencer drops its gates, a synth lets go of its notes) |
+| `rt_enable(on)` | rt task | added to / taken out of the Studio (a sequencer drops its gates, a synth lets go of its notes) |
 | `render` | audio task, core 1 | every 48 frames (1.09 ms) while ON |
 | `note` | rt or MIDI task | a routed note, while ON |
 | `midi` | MIDI task | MIDI IN channel messages, while ON |
 | `ui_create`, `ui_poll`, `ui_show`, `busy`, `patch_*`, `midi_desc` | UI task, core 0 (LVGL) | after `init` |
 
-**Apps that are off cost nothing:**
+**Apps not in the Studio cost nothing:**
 
-* until the first time it is switched ON, the app has no RAM, no screen and no task
+* until the first time it is added, the app has no RAM, no screen and no task
   time;
-* once switched OFF, it gets no `render`, `note` or `midi` calls.
+* once taken out, it gets no `render`, `note` or `midi` calls.
 
 ## 5. Rules
 
@@ -322,8 +322,8 @@ cJSON and a set of LVGL. `tools/tulip_abi.py list` prints it.
 ### To test on a Tulip
 
 1. Flash or push this firmware, then push the example as above.
-2. Tap **STUDIO**. EXAMPLE should be on the home page.
-   * Switch it on, play notes on MIDI channel 1 (or route a metroseq track to it), and
+2. Tap **STUDIO**. EXAMPLE should be on STUDIO SETUP.
+   * ADD it, go to the Studio, play notes on MIDI channel 1 (or route a metroseq track to it), and
      listen.
    * Watch the audio load and XRUN on the home page.
 3. Tap the EXAMPLE tile on the start page: it runs on its own.

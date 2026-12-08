@@ -97,9 +97,16 @@ void cfg_load(void) {
         nvs_get_blob(h, "cfg", &c, &sz) == ESP_OK && sz == sizeof c) {
         g_cfg = c;
     }
-    studio_mix_t mx;
-    sz = sizeof mx;
-    if (nvs_get_blob(h, "mix", &mx, &sz) == ESP_OK && sz == sizeof mx) g_mix = mx;
+    uint8_t raw[sizeof(studio_mix_t)];
+    sz = sizeof raw;
+    if (nvs_get_blob(h, "mix", raw, &sz) == ESP_OK) {
+        if (sz == sizeof g_mix) {
+            memcpy(&g_mix, raw, sizeof g_mix);
+        } else if (sz == STUDIO_MAX_MODULES + 1) {   // older firmware: an 8-bit mute
+            memcpy(g_mix.level, raw, STUDIO_MAX_MODULES);
+            g_mix.mute = raw[STUDIO_MAX_MODULES];
+        }
+    }
     for (int m = 0; m < STUDIO_MAX_MODULES; m++)
         if (g_mix.level[m] > 100) g_mix.level[m] = STUDIO_MIX_UNITY;
     nvs_close(h);

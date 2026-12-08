@@ -125,8 +125,12 @@ void studio_set_volume(int v) {
 int studio_volume(void) { return g_cfg.volume; }
 
 // fader: 0..100 %, a dB taper with STUDIO_MIX_UNITY = 0 dB and 0 = off
+// SOLO isn't saved: a moment's listening, not part of the session
+static uint16_t s_solo;
+
 static float mix_gain(int m) {
     if (g_mix.mute & (1u << m)) return 0.0f;
+    if (s_solo && !(s_solo & (1u << m))) return 0.0f;
     int v = g_mix.level[m];
     if (v <= 0) return 0.0f;
     // -40 dB at 1 %, 0 dB at UNITY, +2 dB at 100 %
@@ -152,14 +156,25 @@ int studio_mix_level(int m) { return m >= 0 && m < STUDIO_MAX_MODULES ? g_mix.le
 void studio_mix_set_mute(int m, bool on) {
     if (m < 0 || m >= STUDIO_MAX_MODULES) return;
     if (on)
-        g_mix.mute |= (uint8_t)(1u << m);
+        g_mix.mute |= (uint16_t)(1u << m);
     else
-        g_mix.mute &= (uint8_t)~(1u << m);
+        g_mix.mute &= (uint16_t)~(1u << m);
     mix_update(m);
     cfg_changed();
 }
 
 bool studio_mix_muted(int m) { return m >= 0 && m < STUDIO_MAX_MODULES && (g_mix.mute & (1u << m)); }
+
+void studio_mix_set_solo(int m, bool on) {
+    if (m < 0 || m >= STUDIO_MAX_MODULES) return;
+    if (on)
+        s_solo |= (uint16_t)(1u << m);
+    else
+        s_solo &= (uint16_t)~(1u << m);
+    for (int k = 0; k < STUDIO_MAX_MODULES; k++) mix_update(k);   // the others go quiet / come back
+}
+
+bool studio_mix_soloed(int m) { return m >= 0 && m < STUDIO_MAX_MODULES && (s_solo & (1u << m)); }
 
 float studio_mix_peak(int m) {
     if (m < 0 || m >= STUDIO_MAX_MODULES) return 0;

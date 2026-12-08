@@ -4,10 +4,10 @@
 Drumster9 (drum machines), Sloe and Wavetron (synths). The same apps run two ways:
 
 * **On their own:** a tile each on the launcher's start page.
-* **In the Studio:** the STUDIO tile. The apps you switch on run at the same time, all
-  playing to **one master clock**.
-  * Every app starts **OFF**, and only those you switch on use any CPU, RAM or audio
-    time.
+* **In the Studio:** the STUDIO tile. It opens on **STUDIO SETUP**, where you pick the
+  apps you want. Those run at the same time, all playing to **one master clock**, and
+  the Studio page shows only them.
+  * Only the apps you pick use any CPU, RAM or audio time.
   * You switch between their screens with the **blue square** in the top-right corner,
     as on the original Tulip.
   * The apps you aren't looking at keep playing.
@@ -21,9 +21,9 @@ New apps slot into both: see **[APPS.md](APPS.md)**.
 * **Internal routing.** A metroseq track can play Sloe or Wavetron on the Tulip, go out of MIDI OUT,
   or keep its own preview sound. metroseq's SLIDE becomes a glide on the synth.
 
-| Studio home: apps switched on | At start: every app off |
+| STUDIO SETUP: pick the apps | The Studio: only the picked apps |
 |---|---|
-| ![Studio home](img/studio_1_home.png) | ![all off](img/studio_0_home_all_off.png) |
+| ![setup](img/studio_0b_setup_picked.png) | ![Studio home](img/studio_1_home.png) |
 
 | GinTonix | Sloe |
 |---|---|
@@ -38,10 +38,24 @@ New apps slot into both: see **[APPS.md](APPS.md)**.
 From the launcher's start page, tap **STUDIO**. (Tap an app's own tile to run it on its
 own instead.)
 
-* **Blue square:** the next app that is on, then the Studio home page, round and round.
-  Hold it to go straight to the home page.
-* **Red square:** the Studio home page. On the home page itself, the red square goes
-  back to the launcher. Leaving stops the transport and waits for any save in progress.
+* **Blue square:** the next app in the Studio, then the Studio home page, round and
+  round. Hold it to go straight to the home page.
+* **Red square:** the Studio home page. On the home page (or SETUP) itself, the red
+  square goes back to the launcher. Leaving stops the transport and waits for any save
+  in progress.
+
+**STUDIO SETUP**, where the Studio opens:
+
+* Every app as a small tile: its role tags, what it is, and **ADD**.
+* **ADD** puts the app in the Studio: it starts (the first time) and gets a tile on the
+  home page. Its button then reads **ADDED**, or **IN STUDIO** for apps that were already
+  there when you opened the page.
+* Tapping an app that is in the Studio asks before taking it out. **TAKE IT OUT** stops
+  it, and any sequencer track routed to it goes back to its own sound. It keeps its
+  sound, so adding it again brings it back as it was.
+* **AUDIO LOAD:** how busy the audio cores are with the apps picked so far.
+* **GO TO STUDIO** (or **BACK TO STUDIO**) goes to the home page, once at least one app
+  is picked. **+ ADD / REMOVE APPS** on the home page comes back here at any time.
 
 **The home page:**
 
@@ -52,23 +66,23 @@ own instead.)
   * **Clock source:** **INT** or **MIDI**.
   * **CLK OUT:** sends MIDI clock and Start/Stop from the internal clock.
   * **MMC:** MMC IN when following MIDI, MMC OUT when running on the internal clock.
-* **APPS:** a tile for each app, with its role tags, four at a time. The `<` `>` arrows
-  show the next four.
-  * **ON / OFF** switches the app on (it starts the first time) or off. An app that is
-    off drops its gates low, stops sounding and gets no CPU time.
-  * **SHOW** goes to an app that is on.
-  * The **mixer strip** (level, mute, meter) shows while the app is on.
+* **APPS IN THE STUDIO:** a tile for each app you picked, with its role tags and what it
+  takes from MIDI IN, four at a time. The `<` `>` arrows show the next four.
+  * **SHOW** goes to the app.
+  * **M** mutes the app. **S** solos it: while any app is soloed, only the soloed ones
+    are heard. SOLO isn't saved; MUTE is.
+  * **LEVEL**, across the tile, and its meter:
     * **The bar** is the app's loudness (RMS, about 300 ms), so apps compare the way they
       sound.
     * **The white tick** is its peak, which turns red at full scale.
-    * **ON 23%** on the tile is what the app's sound costs, as a share of the time each
-      block of audio lasts.
+    * **23%** at the top right of the tile is what the app's sound costs, as a share of
+      the time each block of audio lasts.
     * Drum samples peak near full scale while sitting about 16 dB lower on average. With
       a peak-only meter, Drumster9 looked loudest while it sounded quietest.
-* **ROUTING:** where the notes of each track of every sequencer that is on go. Four
+* **ROUTING:** where the notes of each track of every sequencer in the Studio go. Four
   tracks show at a time, with arrows for more; a new sequencer app gets rows too:
   * **OWN SOUND:** metroseq's preview voice.
-  * **SLOE** (or any synth app).
+  * **SLOE** (or any synth app in the Studio).
   * **MIDI OUT:** on a channel you choose, which defaults to the track number.
 * **MIDI IN:** which app listens to what. Notes and CCs go to each app on its own
   channel.
@@ -82,15 +96,15 @@ own instead.)
   * **TOUCH CAL**.
 
 The tempo, clock and routes are saved and come back the next time you open Studio.
-Studio always starts on this home page, with every app off. A Studio patch switches on
-the apps it was saved with.
+Studio always starts on STUDIO SETUP, with no app picked. A Studio patch adds the apps
+it was saved with.
 
 ### Studio patches
 
 A Studio patch is everything at once, saved as one JSON file you can load later:
 
 * the tempo and master volume;
-* which apps are on, and each app's mixer level and mute;
+* which apps are in the Studio, and each app's mixer level and mute;
 * the routing of every sequencer track (to a synth, or MIDI OUT and its channel);
 * each app's own state:
   * **metroseq:** the pattern, all 10 presets and the one playing, the preview on/off;
@@ -154,7 +168,7 @@ The same image runs an app on its own or the Studio:
   (`tulip_boot_mode_set()`): an app's name, or `""` for the Studio.
 * **On its own:** `studio_run()` cuts the module list down to that app and starts it at
   once. It has its own settings and the red square goes back to the launcher.
-* **In the Studio:** nothing starts until you switch it on.
+* **In the Studio:** nothing starts until you add it on STUDIO SETUP.
 
 **How the launcher knows what's inside:**
 

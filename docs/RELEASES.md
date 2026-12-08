@@ -22,6 +22,13 @@
 
 ### Changes
 
+* **STUDIO SETUP:** the Studio opens on a page with every app, where you ADD the ones
+  you want. The Studio page then shows only those, and **+ ADD / REMOVE APPS** goes back
+  to add more or take some out (it asks first). ON / OFF on the home page is gone.
+* **SOLO** on each app's mixer strip, beside MUTE. The level now runs across the whole
+  tile.
+* MUTE works for every app: before, apps after the eighth (JUNO-6, PLAITS, ENSEMBLE)
+  couldn't be muted.
 * Every released app keeps its place in the Studio, not just the first six, so new apps
   don't move the ones you have.
 

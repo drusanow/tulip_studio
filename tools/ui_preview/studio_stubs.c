@@ -136,11 +136,14 @@ uint32_t studio_audio_underruns(void) { return 0; }
 const char *studio_audio_problem(void) { return NULL; }
 
 // mixer (the real one is in audio.c)
-static uint8_t s_lv[STUDIO_MAX_MODULES] = {80, 80, 64, 80, 80, 80}, s_mute = 0x4;
+static uint8_t s_lv[STUDIO_MAX_MODULES] = {[0 ... STUDIO_MAX_MODULES - 1] = 80, [2] = 64};
+static uint16_t s_mute = 0x4, s_solo;
 void studio_mix_set_level(int m, int p) { s_lv[m] = (uint8_t)p; }
 int studio_mix_level(int m) { return s_lv[m]; }
 void studio_mix_set_mute(int m, bool on) { s_mute = on ? s_mute | (1u << m) : s_mute & ~(1u << m); }
 bool studio_mix_muted(int m) { return s_mute & (1u << m); }
+void studio_mix_set_solo(int m, bool on) { s_solo = on ? s_solo | (1u << m) : s_solo & ~(1u << m); }
+bool studio_mix_soloed(int m) { return s_solo & (1u << m); }
 float studio_mix_peak(int m) { return m == 1 ? 0.9f : (m == 0 ? 0.3f : 0); }
 float studio_mix_rms(int m) { return m == 1 ? 0.12f : (m == 0 ? 0.2f : 0); }
 int studio_mix_load(int m) { return m == 1 ? 18 : (m == 4 ? 31 : 9); }

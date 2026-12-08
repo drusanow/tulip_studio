@@ -288,6 +288,9 @@ void studio_mix_set_level(int mod, int pct);
 int studio_mix_level(int mod);
 void studio_mix_set_mute(int mod, bool on);
 bool studio_mix_muted(int mod);
+// SOLO: while any channel is soloed, only the soloed ones are heard. Not saved.
+void studio_mix_set_solo(int mod, bool on);
+bool studio_mix_soloed(int mod);
 float studio_mix_peak(int mod);
 // The channel's loudness (RMS) since the last call, 0..1: what the ear goes
 // by. Drum samples peak near full scale but sit ~16 dB lower on average;

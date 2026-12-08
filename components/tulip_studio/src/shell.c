@@ -1,4 +1,5 @@
-// shell.c - screens, the Tulip-style app squares and the Studio home page.
+// shell.c - screens, the Tulip-style app squares, the Studio SETUP page
+// (pick the apps) and the Studio home page (only the picked apps).
 //
 // Each app gets its own LVGL screen (in PSRAM), built at start for the
 // running apps and kept from then on, so switching is instant and an app's
@@ -19,8 +20,10 @@
 #include "tulip/touchcal_ui.h"
 
 static lv_obj_t *s_scr[STUDIO_MAX_MODULES];
-static lv_obj_t *s_home;
-static int s_cur = -2;   // shown: module index, -1 = home
+static lv_obj_t *s_home, *s_setup;
+#define SHOW_HOME -1
+#define SHOW_SETUP -3
+static int s_cur = -2;   // shown: module index, SHOW_HOME or SHOW_SETUP
 static bool s_leaving;
 
 // --- switching ----------------------------------------------------------------------
@@ -30,6 +33,7 @@ static void build(int i);
 // ON starts the app the first time (studio.c), and builds its screen: an
 // app's screen polls its MIDI / CCs even while hidden
 static void home_refresh(void);
+static void setup_refresh(void);
 
 static void set_on(int i, bool on) {
     studio_module_set_on(i, on);
@@ -65,6 +69,11 @@ static void show(int i) {
     int old = s_cur;
     if (old >= 0 && g_mods[old]->ui_show) g_mods[old]->ui_show(false);
     s_cur = i;
+    if (i == SHOW_SETUP) {
+        setup_refresh();
+        lv_screen_load(s_setup);
+        return;   // (not the page to come back to: g_cfg.shown keeps the last)
+    }
     if (i < 0) {
         home_refresh();
         lv_screen_load(s_home);
@@ -84,19 +93,28 @@ void studio_show_module(int i) {
     if (i >= 0 && i < g_nmods) show(i);
 }
 
+static bool any_on(void) {
+    for (int i = 0; i < g_nmods; i++)
+        if (studio_module_on(i)) return true;
+    return false;
+}
+
+// the Studio's home: its page of apps, or SETUP while none is picked
+static int home_page(void) { return any_on() ? SHOW_HOME : SHOW_SETUP; }
+
 void studio_show_home(void) {
-    if (studio_multi()) show(-1);
+    if (studio_multi()) show(home_page());
 }
 
 void studio_next_app(void) {
     // the running apps in order, then the home page, round and round
-    int n = g_nmods;
+    int n = g_nmods, cur = s_cur == SHOW_SETUP ? SHOW_HOME : s_cur;
     for (int step = 1; step <= n + 1; step++) {
-        int k = s_cur + step;   // -1 (home) .. n-1
+        int k = cur + step;   // -1 (home) .. n-1
         k = ((k + 1) % (n + 1)) - 1;
         if (k == -1) {
             if (studio_multi()) {
-                show(-1);
+                show(home_page());
                 return;
             }
             continue;
@@ -160,22 +178,28 @@ lv_obj_t *studio_chrome(lv_obj_t *parent) {
 
 // --- the Studio home page ------------------------------------------------------------------
 
-// The apps, 4 tiles to a page (the arrows page through more): each says
-// what it is and what it takes from MIDI IN, has its ON / OFF and SHOW, and
-// its mixer strip. Every app is OFF when the Studio starts.
+// The apps picked on SETUP, 4 tiles to a page (the arrows page through
+// more): each says what it is and what it takes from MIDI IN, has SHOW,
+// MUTE, SOLO and its level. The Studio starts with no app picked.
 #define TILE_GAP 8
-#define TILES_Y 86
+#define TILES_Y 106
 #define TILE_COLS 4
 #define TILE_W ((1000 - (TILE_COLS - 1) * TILE_GAP) / TILE_COLS)
-#define TILE_H 250
-#define ROUTE_Y 350
+#define TILE_H 226
+#define ROUTE_Y 344
 #define ROUTE_ROWS 4   // routing rows to a page
 #define MAX_ROWS (STUDIO_MAX_MODULES * 2)
 
+// the transport bar along the top of SETUP and the home page
+typedef struct {
+    lv_obj_t *play, *bpm, *clk_int, *clk_midi, *clk_out, *mmc;
+    int play_shown, bpm_shown;
+} topbar_t;
+
 static struct {
-    lv_obj_t *play, *bpm, *clk_int, *clk_midi, *clk_out, *mmc, *status;
-    lv_obj_t *tile[STUDIO_MAX_MODULES], *on_b[STUDIO_MAX_MODULES], *show_b[STUDIO_MAX_MODULES];
-    lv_obj_t *state[STUDIO_MAX_MODULES], *cv;
+    topbar_t top;
+    lv_obj_t *tile[STUDIO_MAX_MODULES], *show_b[STUDIO_MAX_MODULES];
+    lv_obj_t *state[STUDIO_MAX_MODULES], *cv, *count;
     lv_obj_t *app_prev, *app_next, *app_page, *route_prev, *route_next, *route_none;
     int page, rpage;
     // routing rows: every sequencer's tracks; shown while it's on
@@ -187,14 +211,12 @@ static struct {
     lv_obj_t *vol, *cpu, *midi_mon;
     lv_obj_t *midi_rows[STUDIO_MAX_MODULES];
     // mixer
-    lv_obj_t *mute[STUDIO_MAX_MODULES], *meter[STUDIO_MAX_MODULES];
+    lv_obj_t *mute[STUDIO_MAX_MODULES], *solo[STUDIO_MAX_MODULES], *meter[STUDIO_MAX_MODULES];
     sw_slider_t *fader[STUDIO_MAX_MODULES];
-    lv_obj_t *strip[STUDIO_MAX_MODULES];   // the mixer strip: hidden while the app is off
     int meter_px[STUDIO_MAX_MODULES];
     lv_obj_t *pmark[STUDIO_MAX_MODULES];   // the peak, a tick over the bar
     int pmark_px[STUDIO_MAX_MODULES];
     int load_shown[STUDIO_MAX_MODULES];    // the DSP % on the tile
-    int play_shown, bpm_shown;
     uint32_t mon_seq;
     // patches
     lv_obj_t *pname, *pmsg, *pdel;
@@ -202,7 +224,7 @@ static struct {
     int pn, psel;
     char pcur[STUDIO_PATCH_NAME + 1];   // the one loaded / saved last
     bool pdel_armed;
-} H = {.play_shown = -1, .bpm_shown = -1, .psel = -1};
+} H = {.top = {.play_shown = -1, .bpm_shown = -1}, .psel = -1};
 
 static void h_play(void *ud) { studio_toggle_play(); }
 
@@ -231,19 +253,30 @@ static void h_mute(void *ud) {
     sw_btn_set(H.mute[m], studio_mix_muted(m));
 }
 
-// an app's mixer strip, inside its tile: M, the level, a peak meter
+static void h_solo(void *ud) {
+    int m = (int)(intptr_t)ud;
+    studio_mix_set_solo(m, !studio_mix_soloed(m));
+    sw_btn_set(H.solo[m], studio_mix_soloed(m));
+}
+
+#define MIX_X 10            // the level and its meter, across the tile
+#define MS_W 40             // M and S, right of SHOW
+#define TILE_ROW_Y 124      // SHOW, M, S
+#define TILE_MIX_Y 166      // the level
+
+// an app's mixer strip, inside its tile: M and S (beside SHOW), the level, a
+// peak meter
 static void mixer_strip(lv_obj_t *t, int i, int y) {
-    int w = TILE_W - 2 * 10 - 44;
+    int w = TILE_W - 2 * MIX_X;
     s_meter_w = w;
-    t = H.strip[i] = sw_box(t, 0, y, TILE_W - 4, 52, -1, 0);
-    y = 0;
-    H.mute[i] = sw_btn(t, "M", 10, y + 17, 36, 30, SW_RED, h_mute, (void *)(intptr_t)i, NULL);
-    sw_btn_set(H.mute[i], studio_mix_muted(i));
-    H.fader[i] = sw_slider(t, "LEVEL", 54, y, w, 44, SW_GREEN, &MIX_OPS, (void *)(intptr_t)i);
-    sw_box(t, 54, y + 47, w, 4, 0x242424, 0);
-    H.meter[i] = sw_box(t, 54, y + 47, 1, 4, SW_GREEN, 0);
+    int sx = TILE_W - 10 - MS_W;
+    H.mute[i] = sw_btn(t, "M", sx - 6 - MS_W, TILE_ROW_Y, MS_W, 36, SW_RED, h_mute, (void *)(intptr_t)i, NULL);
+    H.solo[i] = sw_btn(t, "S", sx, TILE_ROW_Y, MS_W, 36, SW_YELLOW, h_solo, (void *)(intptr_t)i, NULL);
+    H.fader[i] = sw_slider(t, "LEVEL", MIX_X, y, w, 44, SW_GREEN, &MIX_OPS, (void *)(intptr_t)i);
+    sw_box(t, MIX_X, y + 47, w, 4, 0x242424, 0);
+    H.meter[i] = sw_box(t, MIX_X, y + 47, 1, 4, SW_GREEN, 0);
     H.meter_px[i] = -1;
-    H.pmark[i] = sw_box(t, 54, y + 44, 2, 8, SW_TEXT, 0);
+    H.pmark[i] = sw_box(t, MIX_X, y + 44, 2, 8, SW_TEXT, 0);
     H.pmark_px[i] = -1;
 }
 
@@ -273,20 +306,17 @@ static void mixer_poll(void) {
             lv_obj_set_width(H.meter[i], px);
             lv_obj_set_style_bg_color(H.meter[i], sw_c(rms > 0.25f ? SW_YELLOW : SW_GREEN), 0);
         }
-        // what it costs: on the tile, next to ON
+        // what it costs: on the tile, top right
         int ld = studio_module_on(i) ? studio_mix_load(i) : -1;
         if (ld != H.load_shown[i] && H.state[i]) {
             H.load_shown[i] = ld;
-            char t[16];
-            if (ld >= 0)
-                snprintf(t, sizeof t, "ON %d%%", ld);
-            else
-                snprintf(t, sizeof t, "OFF");
+            char t[16] = "";
+            if (ld >= 0) snprintf(t, sizeof t, "%d%%", ld);
             lv_label_set_text(H.state[i], t);
         }
         if (pk != H.pmark_px[i]) {
             H.pmark_px[i] = pk;
-            lv_obj_set_x(H.pmark[i], 54 + pk - 2);
+            lv_obj_set_x(H.pmark[i], MIX_X + pk - 2);
             lv_obj_set_style_bg_color(H.pmark[i], sw_c(hold[i] > 0.94f ? SW_RED : SW_TEXT), 0);
         }
     }
@@ -316,17 +346,24 @@ static void h_mmc(void *ud) {
 
 static void h_show(void *ud) { show((int)(intptr_t)ud); }
 
-static void h_onoff(void *ud) {
-    int i = (int)(intptr_t)ud;
-    set_on(i, !studio_module_on(i));
-    home_refresh();
+static int n_on(void) {
+    int n = 0;
+    for (int i = 0; i < g_nmods; i++) n += studio_module_on(i);
+    return n;
+}
+
+static int tile_pages(void) {
+    int n = n_on();
+    return n ? (n + TILE_COLS - 1) / TILE_COLS : 1;
 }
 
 static void h_page(void *ud) {
-    int pages = (g_nmods + TILE_COLS - 1) / TILE_COLS;
+    int pages = tile_pages();
     H.page = (H.page + (int)(intptr_t)ud + pages) % pages;
     home_refresh();
 }
+
+static void h_setup(void *ud) { show(SHOW_SETUP); }
 
 static void h_rpage(void *ud) {
     H.rpage += (int)(intptr_t)ud;
@@ -507,65 +544,110 @@ static void patch_row(lv_obj_t *s, int y) {
     patch_rescan(NULL);
 }
 
-static void home_create(void) {
-    lv_obj_t *s = s_home = new_screen();
-    // top bar
-    sw_label(s, "TULIP STUDIO", SW_F_MID, SW_ORANGE, 14, 16, 0, false);
-    H.play = sw_btn(s, "PLAY", 200, 8, 96, 40, SW_GREEN, h_play, NULL, SW_F_MID);
+static void topbar_create(lv_obj_t *s, const char *title, topbar_t *tb) {
+    sw_label(s, title, SW_F_MID, SW_ORANGE, 14, 16, 0, false);
+    tb->play = sw_btn(s, "PLAY", 200, 8, 96, 40, SW_GREEN, h_play, NULL, SW_F_MID);
     sw_btn(s, "RST", 302, 8, 56, 40, SW_CYAN, h_rst, NULL, NULL);
     lv_obj_t *b = sw_btn(s, "-", 372, 8, 44, 40, SW_CYAN, h_bpm, (void *)-1, SW_F_MID);
     sw_btn_repeat(b);
-    H.bpm = sw_label(s, "", SW_F_MID, SW_TEXT, 418, 18, 110, true);
+    tb->bpm = sw_label(s, "", SW_F_MID, SW_TEXT, 418, 18, 110, true);
     b = sw_btn(s, "+", 530, 8, 44, 40, SW_CYAN, h_bpm, (void *)1, SW_F_MID);
     sw_btn_repeat(b);
-    H.clk_int = sw_btn(s, "INT", 590, 8, 58, 40, SW_CYAN, h_clock, (void *)CLOCK_SRC_INT, NULL);
-    H.clk_midi = sw_btn(s, "MIDI", 652, 8, 64, 40, SW_CYAN, h_clock, (void *)CLOCK_SRC_MIDI, NULL);
-    H.clk_out = sw_btn(s, "CLK OUT", 722, 8, 82, 40, SW_CYAN, h_clock_out, NULL, NULL);
-    H.mmc = sw_btn(s, "MMC", 808, 8, 92, 40, SW_CYAN, h_mmc, NULL, NULL);
+    tb->clk_int = sw_btn(s, "INT", 590, 8, 58, 40, SW_CYAN, h_clock, (void *)CLOCK_SRC_INT, NULL);
+    tb->clk_midi = sw_btn(s, "MIDI", 652, 8, 64, 40, SW_CYAN, h_clock, (void *)CLOCK_SRC_MIDI, NULL);
+    tb->clk_out = sw_btn(s, "CLK OUT", 722, 8, 82, 40, SW_CYAN, h_clock_out, NULL, NULL);
+    tb->mmc = sw_btn(s, "MMC", 808, 8, 92, 40, SW_CYAN, h_mmc, NULL, NULL);
     studio_chrome(s);
     sw_line(s, 0, STUDIO_HDR_LINE_Y, 1024, 1);
+}
 
-    // apps: a tile each, 4 to a page
-    sw_label(s, "APPS", SW_F_LABEL, SW_ORANGE, 14, 64, 0, false);
-    sw_label(s, "switch on the apps you want; the others stay off. LEVEL into the master VOLUME, M mutes",
-             SW_F_SMALL, SW_DIM, 74, 66, 700, false);
-    if (g_nmods > TILE_COLS) {
-        H.app_prev = sw_btn(s, "<", 840, 58, 44, 26, SW_ORANGE, h_page, (void *)-1, NULL);
-        H.app_page = sw_label(s, "", SW_F_SMALL, SW_TEXT, 886, 64, 76, true);
-        H.app_next = sw_btn(s, ">", 966, 58, 44, 26, SW_ORANGE, h_page, (void *)1, NULL);
+static void topbar_refresh(topbar_t *tb) {
+    if (!tb->play) return;
+    int src = studio_clock_src();
+    sw_btn_set(tb->clk_int, src == CLOCK_SRC_INT);
+    sw_btn_set(tb->clk_midi, src == CLOCK_SRC_MIDI);
+    sw_btn_set(tb->clk_out, studio_clock_out() && src == CLOCK_SRC_INT);
+    sw_btn_set(tb->mmc, studio_mmc());
+    sw_btn_text(tb->mmc, src == CLOCK_SRC_MIDI ? "MMC IN" : "MMC OUT");
+}
+
+static void topbar_poll(topbar_t *tb) {
+    studio_clock_status_t st;
+    studio_clock_status(&st);
+    int ps = st.playing ? 1 : st.armed ? 2 : 0;
+    if (ps != tb->play_shown) {
+        tb->play_shown = ps;
+        static const char *const txt[3] = {"PLAY", "STOP", "ARMED"};
+        sw_btn_text(tb->play, txt[ps]);
+        sw_btn_set(tb->play, ps != 0);
+        sw_btn_accent(tb->play, ps == 2 ? SW_YELLOW : SW_GREEN);
     }
+    int bv = st.ext ? -1 - st.ext_bpm_x10 : (int)studio_bpm_x100();
+    if (bv != tb->bpm_shown) {
+        tb->bpm_shown = bv;
+        char t[24];
+        if (bv >= 0) {
+            int32_t b = studio_bpm_x100();
+            if (b % 100)
+                snprintf(t, sizeof t, "%d.%d BPM", (int)(b / 100), (int)(b % 100) / 10);
+            else
+                snprintf(t, sizeof t, "%d BPM", (int)(b / 100));
+        } else if (st.ext_bpm_x10) {
+            snprintf(t, sizeof t, "MIDI %d", (st.ext_bpm_x10 + 5) / 10);
+        } else {
+            snprintf(t, sizeof t, "MIDI --");
+        }
+        lv_label_set_text(tb->bpm, t);
+    }
+}
+
+static uint32_t role_colour(const tmod_t *m) {
+    return m->role == TMOD_SEQUENCER ? SW_CYAN : m->role == TMOD_DRUMS ? SW_ORANGE : SW_GREEN;
+}
+
+static void role_tag(const tmod_t *m, char *tag, int len) {
+    snprintf(tag, len, "%s%s%s", studio_role_name(m->role), (m->flags & TMOD_F_CV) ? "  CV" : "",
+             (m->flags & TMOD_F_AUDIO) ? "  AUDIO" : "");
+}
+
+static void home_create(void) {
+    lv_obj_t *s = s_home = new_screen();
+    topbar_create(s, "TULIP STUDIO", &H.top);
+
+    // the picked apps: a tile each, 4 to a page
+    H.count = sw_label(s, "", SW_F_LABEL, SW_ORANGE, 14, 74, 0, false);
+    sw_label(s, "M mutes, S solos", SW_F_SMALL, SW_DIM, 230, 76, 0, false);
+    lv_obj_t *add = sw_btn(s, "+ ADD / REMOVE APPS", 590, 64, 230, 34, SW_YELLOW, h_setup, NULL, NULL);
+    sw_btn_set(add, true);
+    H.app_prev = sw_btn(s, "<", 840, 64, 44, 34, SW_ORANGE, h_page, (void *)-1, NULL);
+    H.app_page = sw_label(s, "", SW_F_SMALL, SW_TEXT, 886, 74, 76, true);
+    H.app_next = sw_btn(s, ">", 966, 64, 44, 34, SW_ORANGE, h_page, (void *)1, NULL);
     for (int i = 0; i < g_nmods; i++) {
         const tmod_t *m = g_mods[i];
-        int x = 12 + (i % TILE_COLS) * (TILE_W + TILE_GAP);
-        lv_obj_t *t = H.tile[i] = sw_box(s, x, TILES_Y, TILE_W, TILE_H, SW_BG, 4);
+        lv_obj_t *t = H.tile[i] = sw_box(s, 12, TILES_Y, TILE_W, TILE_H, SW_BG, 4);
         lv_obj_set_style_border_width(t, 1, 0);
-        lv_obj_set_style_border_color(t, sw_c(SW_LINE), 0);
+        lv_obj_set_style_border_color(t, sw_c(SW_EDGE), 0);
         sw_label(t, m->title, SW_F_MID, SW_TEXT, 10, 8, 0, false);
         char tag[48];
-        snprintf(tag, sizeof tag, "%s%s%s", studio_role_name(m->role),
-                 (m->flags & TMOD_F_CV) ? "  CV" : "", (m->flags & TMOD_F_AUDIO) ? "  AUDIO" : "");
-        uint32_t tc = m->role == TMOD_SEQUENCER ? SW_CYAN : m->role == TMOD_DRUMS ? SW_ORANGE
-                                                                                 : SW_GREEN;
-        sw_label(t, tag, SW_F_SMALL, tc, 10, 36, 0, false);
-        H.state[i] = sw_label(t, "", SW_F_SMALL, SW_DIM, TILE_W - 90, 12, 78, false);
+        role_tag(m, tag, sizeof tag);
+        sw_label(t, tag, SW_F_SMALL, role_colour(m), 10, 36, 0, false);
+        H.state[i] = sw_label(t, "", SW_F_SMALL, SW_GREEN, TILE_W - 90, 12, 78, false);
         lv_obj_set_style_text_align(H.state[i], LV_TEXT_ALIGN_RIGHT, 0);
-        lv_obj_t *bl = sw_label(t, m->blurb ? m->blurb : "", SW_F_SMALL, SW_DIM, 10, 56, TILE_W - 20, false);
-        lv_label_set_long_mode(bl, LV_LABEL_LONG_WRAP);
-        lv_obj_set_height(bl, 30);
-        sw_label(t, "MIDI IN", SW_F_SMALL, SW_ORANGE, 10, 92, 0, false);
-        H.midi_rows[i] = sw_label(t, "", SW_F_SMALL, SW_TEXT, 10, 108, TILE_W - 20, false);
+        sw_label(t, "MIDI IN", SW_F_SMALL, SW_ORANGE, 10, 58, 0, false);
+        H.midi_rows[i] = sw_label(t, "", SW_F_SMALL, SW_TEXT, 10, 74, TILE_W - 20, false);
         lv_label_set_long_mode(H.midi_rows[i], LV_LABEL_LONG_WRAP);
         lv_obj_set_height(H.midi_rows[i], 46);
-        H.on_b[i] = sw_btn(t, "OFF", 10, 156, 110, 36, SW_GREEN, h_onoff, (void *)(intptr_t)i, NULL);
-        H.show_b[i] = sw_btn(t, "SHOW", TILE_W - 110, 156, 100, 36, SW_ORANGE, h_show, (void *)(intptr_t)i, NULL);
-        if (m->flags & TMOD_F_AUDIO) mixer_strip(t, i, 196);
+        bool audio = m->flags & TMOD_F_AUDIO;
+        int sw = audio ? TILE_W - 20 - 2 * (MS_W + 6) : TILE_W - 20;
+        H.show_b[i] = sw_btn(t, "SHOW", 10, TILE_ROW_Y, sw, 36, SW_ORANGE, h_show, (void *)(intptr_t)i, NULL);
+        if (audio) mixer_strip(t, i, TILE_MIX_Y);
     }
 
     // routing: every sequencer's tracks (while it's on), 4 to a page
     sw_label(s, "ROUTING", SW_F_LABEL, SW_ORANGE, 14, ROUTE_Y, 0, false);
-    sw_label(s, "a sequencer track plays its own sound, a synth on the Tulip, or MIDI OUT",
+    sw_label(s, "a sequencer track plays its own sound, a synth in the Studio, or MIDI OUT",
              SW_F_SMALL, SW_DIM, 110, ROUTE_Y + 2, 0, false);
-    H.route_none = sw_label(s, "switch a sequencer on to route its tracks", SW_F_SMALL, SW_DIM, 14,
+    H.route_none = sw_label(s, "add a sequencer to route its tracks", SW_F_SMALL, SW_DIM, 14,
                             ROUTE_Y + 36, 0, false);
     H.route_prev = sw_btn(s, "<", 840, ROUTE_Y - 6, 44, 26, SW_CYAN, h_rpage, (void *)-1, NULL);
     H.route_next = sw_btn(s, ">", 966, ROUTE_Y - 6, 44, 26, SW_CYAN, h_rpage, (void *)1, NULL);
@@ -604,38 +686,37 @@ static void home_create(void) {
     home_refresh();
 }
 
+static void show_if(lv_obj_t *o, bool on) {
+    if (!o) return;
+    if (on)
+        lv_obj_remove_flag(o, LV_OBJ_FLAG_HIDDEN);
+    else
+        lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN);
+}
+
 static void home_refresh(void) {
+    topbar_refresh(&H.top);
+    setup_refresh();
     if (!s_home) return;
-    int src = studio_clock_src();
-    sw_btn_set(H.clk_int, src == CLOCK_SRC_INT);
-    sw_btn_set(H.clk_midi, src == CLOCK_SRC_MIDI);
-    sw_btn_set(H.clk_out, studio_clock_out() && src == CLOCK_SRC_INT);
-    sw_btn_set(H.mmc, studio_mmc());
-    sw_btn_text(H.mmc, src == CLOCK_SRC_MIDI ? "MMC IN" : "MMC OUT");
-    int pages = (g_nmods + TILE_COLS - 1) / TILE_COLS;
-    if (H.page >= pages) H.page = 0;
-    for (int i = 0; i < g_nmods; i++) {
-        bool on = studio_module_on(i), here = i / TILE_COLS == H.page;
-        if (here)
-            lv_obj_remove_flag(H.tile[i], LV_OBJ_FLAG_HIDDEN);
-        else
-            lv_obj_add_flag(H.tile[i], LV_OBJ_FLAG_HIDDEN);
-        lv_label_set_text(H.state[i], on ? "ON" : "OFF");
-        H.load_shown[i] = -2;   // the meter poll adds the DSP %
-        lv_obj_set_style_text_color(H.state[i], sw_c(on ? SW_GREEN : SW_DIM), 0);
-        lv_obj_set_style_border_color(H.tile[i], sw_c(on ? SW_EDGE : SW_LINE), 0);
-        sw_btn_text(H.on_b[i], on ? "ON" : "OFF");
-        sw_btn_set(H.on_b[i], on);
-        lv_obj_t *only_on[2] = {H.show_b[i], H.strip[i]};
-        for (int j = 0; j < 2; j++) {
-            if (!only_on[j]) continue;
-            if (on)
-                lv_obj_remove_flag(only_on[j], LV_OBJ_FLAG_HIDDEN);
-            else
-                lv_obj_add_flag(only_on[j], LV_OBJ_FLAG_HIDDEN);
+    // only the picked apps, in order, a page of TILE_COLS
+    int pages = tile_pages();
+    if (H.page >= pages) H.page = pages - 1;
+    for (int i = 0, v = 0; i < g_nmods; i++) {
+        bool on = studio_module_on(i);
+        show_if(H.tile[i], on && v / TILE_COLS == H.page);
+        if (on) {
+            lv_obj_set_x(H.tile[i], 12 + (v % TILE_COLS) * (TILE_W + TILE_GAP));
+            v++;
         }
+        H.load_shown[i] = -2;   // the meter poll puts the DSP % in
+        if (H.mute[i]) sw_btn_set(H.mute[i], studio_mix_muted(i));
+        if (H.solo[i]) sw_btn_set(H.solo[i], studio_mix_soloed(i));
     }
-    if (H.app_page) lv_label_set_text_fmt(H.app_page, "%d / %d", H.page + 1, pages);
+    lv_label_set_text_fmt(H.count, "APPS IN THE STUDIO (%d)", n_on());
+    lv_label_set_text_fmt(H.app_page, "%d / %d", H.page + 1, pages);
+    show_if(H.app_prev, pages > 1);
+    show_if(H.app_page, pages > 1);
+    show_if(H.app_next, pages > 1);
     // routing: the rows of the sequencers that are on, a page of 4
     int vis = 0;
     for (int r = 0; r < H.nrows; r++) vis += studio_module_on(H.row[r].mod);
@@ -708,33 +789,7 @@ static void home_poll(void) {
         next_meter = studio_now_us() + 66000;
         mixer_poll();
     }
-    studio_clock_status_t st;
-    studio_clock_status(&st);
-    int ps = st.playing ? 1 : st.armed ? 2 : 0;
-    if (ps != H.play_shown) {
-        H.play_shown = ps;
-        static const char *const txt[3] = {"PLAY", "STOP", "ARMED"};
-        sw_btn_text(H.play, txt[ps]);
-        sw_btn_set(H.play, ps != 0);
-        sw_btn_accent(H.play, ps == 2 ? SW_YELLOW : SW_GREEN);
-    }
-    int bv = st.ext ? -1 - st.ext_bpm_x10 : (int)studio_bpm_x100();
-    if (bv != H.bpm_shown) {
-        H.bpm_shown = bv;
-        char t[24];
-        if (bv >= 0) {
-            int32_t b = studio_bpm_x100();
-            if (b % 100)
-                snprintf(t, sizeof t, "%d.%d BPM", (int)(b / 100), (int)(b % 100) / 10);
-            else
-                snprintf(t, sizeof t, "%d BPM", (int)(b / 100));
-        } else if (st.ext_bpm_x10) {
-            snprintf(t, sizeof t, "MIDI %d", (st.ext_bpm_x10 + 5) / 10);
-        } else {
-            snprintf(t, sizeof t, "MIDI --");
-        }
-        lv_label_set_text(H.bpm, t);
-    }
+    topbar_poll(&H.top);
     static int64_t next;
     int64_t now = studio_now_us();
     if (now > next) {
@@ -757,6 +812,188 @@ static void home_poll(void) {
     }
 }
 
+
+// --- SETUP: pick the apps for the Studio --------------------------------------------------------
+
+// Every app as a small tile, 12 to a page: ADD starts it (it's then in the
+// Studio's page of apps); tapping it again asks, then takes it out. An app
+// taken out stops but keeps its sound, so adding it back brings it back.
+#define ST_COLS 4
+#define ST_PER_PAGE 12
+#define ST_GAP 8
+#define ST_W ((1000 - (ST_COLS - 1) * ST_GAP) / ST_COLS)
+#define ST_H 126
+#define ST_Y 100
+
+static struct {
+    topbar_t top;
+    lv_obj_t *tile[STUDIO_MAX_MODULES], *pick[STUDIO_MAX_MODULES], *title[STUDIO_MAX_MODULES];
+    bool added[STUDIO_MAX_MODULES];   // picked since the page opened
+    bool had_apps;                    // apps were in the Studio when the page opened
+    int page;
+    lv_obj_t *prev, *next, *pagel, *load_tile, *load_bar, *load_pct, *summary, *go;
+    lv_obj_t *ask, *ask_title;        // "take it out?"
+    int ask_mod;
+    int load_shown;
+} S = {.top = {.play_shown = -1, .bpm_shown = -1}, .ask_mod = -1, .load_shown = -1};
+
+static int setup_pages(void) { return (g_nmods + 1 + ST_PER_PAGE - 1) / ST_PER_PAGE; }
+
+// anything routed to it goes back to its own sound; no SOLO left on it
+static void take_out(int i) {
+    set_on(i, false);
+    studio_mix_set_solo(i, false);
+    for (int m = 0; m < g_nmods; m++)
+        for (int k = 0; k < g_mods[m]->n_note_outs && k < STUDIO_MAX_OUTS; k++)
+            if (studio_route_get(m, k) == i) studio_route_set(m, k, ROUTE_NONE);
+}
+
+static void h_pick(void *ud) {
+    int i = (int)(intptr_t)ud;
+    if (!studio_module_on(i)) {
+        set_on(i, true);
+        S.added[i] = true;
+        home_refresh();
+        return;
+    }
+    S.ask_mod = i;
+    lv_label_set_text_fmt(S.ask_title, "Take %s out of the Studio?", g_mods[i]->title);
+    lv_obj_remove_flag(S.ask, LV_OBJ_FLAG_HIDDEN);
+}
+
+static void h_ask(void *ud) {
+    if (ud && S.ask_mod >= 0) {
+        take_out(S.ask_mod);
+        S.added[S.ask_mod] = false;
+    }
+    S.ask_mod = -1;
+    lv_obj_add_flag(S.ask, LV_OBJ_FLAG_HIDDEN);
+    home_refresh();
+}
+
+static void h_go(void *ud) {
+    if (any_on()) show(SHOW_HOME);
+}
+
+static void h_spage(void *ud) {
+    int pages = setup_pages();
+    S.page = (S.page + (int)(intptr_t)ud + pages) % pages;
+    setup_refresh();
+}
+
+static void setup_create(void) {
+    lv_obj_t *s = s_setup = new_screen();
+    topbar_create(s, "STUDIO SETUP", &S.top);
+    sw_label(s, "PICK APPS", SW_F_LABEL, SW_ORANGE, 14, 70, 0, false);
+    sw_label(s, "tap ADD on each app you want in the Studio; tap it again to take it out. "
+                "Apps you don't pick aren't loaded",
+             SW_F_SMALL, SW_DIM, 110, 72, 720, false);
+    if (setup_pages() > 1) {
+        S.prev = sw_btn(s, "<", 840, 62, 44, 32, SW_ORANGE, h_spage, (void *)-1, NULL);
+        S.pagel = sw_label(s, "", SW_F_SMALL, SW_TEXT, 886, 72, 76, true);
+        S.next = sw_btn(s, ">", 966, 62, 44, 32, SW_ORANGE, h_spage, (void *)1, NULL);
+    }
+    for (int i = 0; i < g_nmods; i++) {
+        const tmod_t *m = g_mods[i];
+        int k = i % ST_PER_PAGE;
+        int x = 12 + (k % ST_COLS) * (ST_W + ST_GAP), y = ST_Y + (k / ST_COLS) * (ST_H + ST_GAP);
+        lv_obj_t *t = S.tile[i] = sw_box(s, x, y, ST_W, ST_H, SW_BG, 4);
+        S.title[i] = sw_label(t, m->title, SW_F_MID, SW_TEXT, 10, 8, 0, false);
+        char tag[48];
+        role_tag(m, tag, sizeof tag);
+        sw_label(t, tag, SW_F_SMALL, role_colour(m), 10, 34, 0, false);
+        lv_obj_t *bl = sw_label(t, m->blurb ? m->blurb : "", SW_F_SMALL, SW_DIM, 10, 50, ST_W - 20, false);
+        lv_label_set_long_mode(bl, LV_LABEL_LONG_DOT);
+        lv_obj_set_height(bl, 30);
+        S.pick[i] = sw_btn(t, "ADD", 10, 84, ST_W - 20, 34, SW_GREEN, h_pick, (void *)(intptr_t)i, NULL);
+    }
+    // after the last app: how busy the audio is with the ones picked
+    int k = g_nmods % ST_PER_PAGE;
+    int x = 12 + (k % ST_COLS) * (ST_W + ST_GAP), y = ST_Y + (k / ST_COLS) * (ST_H + ST_GAP);
+    lv_obj_t *t = S.load_tile = sw_box(s, x, y, ST_W, ST_H, SW_BG, 4);
+    lv_obj_set_style_border_width(t, 1, 0);
+    lv_obj_set_style_border_color(t, sw_c(SW_LINE), 0);
+    sw_label(t, "AUDIO LOAD", SW_F_SMALL, SW_ORANGE, 10, 10, 0, false);
+    lv_obj_t *c = sw_label(t, "how much of the audio cores the apps in the Studio use now",
+                           SW_F_SMALL, SW_DIM, 10, 28, ST_W - 20, false);
+    lv_label_set_long_mode(c, LV_LABEL_LONG_WRAP);
+    sw_box(t, 10, 74, ST_W - 20, 14, 0x242424, 0);
+    S.load_bar = sw_box(t, 10, 74, 1, 14, SW_GREEN, 0);
+    S.load_pct = sw_label(t, "", SW_F_LABEL, SW_TEXT, 10, 98, 0, false);
+
+    sw_line(s, 0, 502, 1024, 1);
+    sw_label(s, "IN THE STUDIO", SW_F_SMALL, SW_ORANGE, 14, 516, 0, false);
+    S.summary = sw_label(s, "", SW_F_LABEL, SW_TEXT, 14, 536, 700, false);
+    lv_label_set_long_mode(S.summary, LV_LABEL_LONG_WRAP);
+    S.go = sw_btn(s, "", 744, 512, 266, 78, SW_GREEN, h_go, NULL, SW_F_MID);
+
+    // "take it out?"
+    lv_obj_t *a = S.ask = sw_box(s, 0, 0, 1024, 600, SW_BG, 0);
+    lv_obj_set_style_bg_opa(a, LV_OPA_70, 0);
+    lv_obj_add_flag(a, LV_OBJ_FLAG_CLICKABLE);   // (nothing under it takes a tap)
+    lv_obj_t *b = sw_box(a, 262, 190, 500, 200, SW_BG, 6);
+    lv_obj_set_style_border_width(b, 2, 0);
+    lv_obj_set_style_border_color(b, sw_c(SW_RED), 0);
+    S.ask_title = sw_label(b, "", SW_F_MID, SW_TEXT, 20, 18, 460, false);
+    lv_obj_t *l = sw_label(b, "It stops playing, and tracks routed to it go back to their own "
+                              "sound. Its sound is kept: add it again and it comes back as it was.",
+                           SW_F_LABEL, SW_DIM, 20, 58, 460, false);
+    lv_label_set_long_mode(l, LV_LABEL_LONG_WRAP);
+    lv_obj_t *r = sw_btn(b, "TAKE IT OUT", 20, 132, 220, 48, SW_RED, h_ask, (void *)1, SW_F_MID);
+    sw_btn_set(r, true);
+    sw_btn(b, "KEEP IT", 260, 132, 220, 48, SW_ORANGE, h_ask, NULL, SW_F_MID);
+    lv_obj_add_flag(a, LV_OBJ_FLAG_HIDDEN);
+}
+
+static void setup_refresh(void) {
+    if (!s_setup) return;
+    topbar_refresh(&S.top);
+    if (lv_screen_active() != s_setup) {   // opening the page: start the count afresh
+        memset(S.added, 0, sizeof S.added);
+        S.had_apps = any_on();
+    }
+    int pages = setup_pages();
+    if (S.page >= pages) S.page = 0;
+    char sum[160] = "";
+    int n = 0;
+    for (int i = 0; i < g_nmods; i++) {
+        bool on = studio_module_on(i);
+        if (!on) S.added[i] = false;
+        show_if(S.tile[i], i / ST_PER_PAGE == S.page);
+        lv_obj_set_style_border_width(S.tile[i], on ? 2 : 1, 0);
+        lv_obj_set_style_border_color(S.tile[i], sw_c(on ? SW_GREEN : SW_LINE), 0);
+        lv_obj_set_style_text_color(S.title[i], sw_c(on ? SW_TEXT : SW_DIM), 0);
+        sw_btn_text(S.pick[i], !on ? "ADD" : S.added[i] ? LV_SYMBOL_OK "  ADDED" : LV_SYMBOL_OK "  IN STUDIO");
+        sw_btn_set(S.pick[i], on);
+        if (on) {
+            int len = (int)strlen(sum);
+            snprintf(sum + len, sizeof sum - len, "%s%s", n ? ", " : "", g_mods[i]->title);
+            n++;
+        }
+    }
+    show_if(S.load_tile, S.page == pages - 1 && g_nmods % ST_PER_PAGE != 0);
+    if (S.pagel) lv_label_set_text_fmt(S.pagel, "%d / %d", S.page + 1, pages);
+    lv_label_set_text(S.summary, n ? sum : "nothing yet: tap ADD on the apps you want");
+    lv_obj_set_style_text_color(S.summary, sw_c(n ? SW_TEXT : SW_DIM), 0);
+    sw_btn_text(S.go, S.had_apps ? "BACK TO STUDIO  " LV_SYMBOL_RIGHT : "GO TO STUDIO  " LV_SYMBOL_RIGHT);
+    sw_btn_set(S.go, n > 0);
+}
+
+static void setup_poll(void) {
+    topbar_poll(&S.top);
+    static int64_t next;
+    int64_t now = studio_now_us();
+    if (now < next) return;
+    next = now + 500000;
+    int pct = any_on() ? studio_audio_load_pct() : 0;
+    if (pct == S.load_shown) return;
+    S.load_shown = pct;
+    int w = (ST_W - 20) * (pct > 100 ? 100 : pct) / 100;
+    lv_obj_set_width(S.load_bar, w < 1 ? 1 : w);
+    lv_obj_set_style_bg_color(S.load_bar, sw_c(pct > 85 ? SW_RED : pct > 70 ? SW_ORANGE : SW_GREEN), 0);
+    lv_label_set_text_fmt(S.load_pct, "%d %%", pct);
+}
+
 // --- UI task entry points ---------------------------------------------------------------------
 
 void shell_ui_create(void) {
@@ -765,13 +1002,16 @@ void shell_ui_create(void) {
                                           &lv_font_montserrat_14);
     lv_display_set_theme(d, t);
     lv_obj_t *boot = lv_screen_active();   // LVGL's default screen: replaced below
-    if (studio_multi()) home_create();
+    if (studio_multi()) {
+        home_create();
+        setup_create();
+    }
     // every running app gets its screen now (its MIDI CC / program change
     // handling runs in its UI poll, shown or not); closed ones when opened
     for (int i = 0; i < g_nmods; i++)
         if (studio_module_on(i)) build(i);
-    // Studio always opens on its home page; a single app on its own screen
-    show(studio_multi() ? -1 : 0);
+    // Studio opens on SETUP (no app is picked yet); a single app on its own screen
+    show(studio_multi() ? home_page() : 0);
     if (boot != lv_screen_active()) lv_obj_delete(boot);
 }
 
@@ -815,7 +1055,8 @@ void shell_ui_poll(void) {
     audio_banner();
     for (int i = 0; i < g_nmods; i++)
         if (s_scr[i] && g_mods[i]->ui_poll) g_mods[i]->ui_poll(s_cur == i);
-    if (s_cur == -1) home_poll();
+    if (s_cur == SHOW_HOME) home_poll();
+    if (s_cur == SHOW_SETUP) setup_poll();
     tulip_touchcal_poll();
     cfg_poll();
 }
