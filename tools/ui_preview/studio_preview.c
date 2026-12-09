@@ -21,6 +21,8 @@
 #include "mod_euclid.h"
 #include "mod_plaits.h"
 #include "mod_ensemble.h"
+#include "mod_txr02.h"
+#include "txr_app.h"
 #include "s1_app.h"
 #include "d9_app.h"
 #include "platform/preview_audio.h"
@@ -154,8 +156,9 @@ int main(void) {
     hx_init();
     hx_poll = shell_ui_poll;
     static const tmod_t *const mods[] = {&mod_metroseq, &mod_gintonix, &mod_sloe, &mod_wavetron,
-                                         &mod_drumster9, &mod_seq101, &mod_dx7, &mod_euclid, &mod_juno, &mod_plaits, &mod_ensemble};
-    studio_run(mods, 11);
+                                         &mod_drumster9, &mod_seq101, &mod_dx7, &mod_euclid, &mod_juno, &mod_plaits, &mod_ensemble,
+                                         &mod_txr02};
+    studio_run(mods, 12);
     g_cfg.shown = -1;   // start on the home page
     g_cfg.bpm_x100 = 12400;
     studio_route_set(0, 0, 2);            // TRK 1 -> SLOE
@@ -168,7 +171,7 @@ int main(void) {
         char err[64] = "";
         bool ok = studio_patch_load(getenv("PATCH_COLD"), err, sizeof err);
         hx_pump(200);
-        for (int i = 0; i < 11; i++) { studio_show_module(i); hx_pump(30); }
+        for (int i = 0; i < 12; i++) { studio_show_module(i); hx_pump(30); }
         // and every app's audio for a few seconds, with notes in
         float l[48], r[48];
         studio_block_t b = {.n = 48};
@@ -543,6 +546,57 @@ int main(void) {
     hx_save("ensemble_3_amp");
     hx_tap(186 + 30, 28);                     // OSC
 
+    // TXR 02: a beat in A1, a step picked with a lock, the chain, playing
+    studio_show_module(11);
+    hx_pump(100);
+    {
+        txr_pat_t *a = &g_txr.song.pats[0];
+        static const char *const rows[TXR_TRACKS] = {"x...x...x...x..x", "......x.......x.", "...........x....",
+                                                     "....x.......x...", "x...............", "x.x.x.x.x.x.x.x.",
+                                                     "...x.......x...."};
+        for (int t = 0; t < TXR_TRACKS; t++)
+            for (int s = 0; s < 16; s++)
+                if (rows[t][s] == 'x') a->st[t][s].vol = TXR_ON | (s % 4 ? 80 : 120);
+        a->st[3][12].p1 = 9;     // a lock on the snare (some kit parameter)
+        a->st[3][12].timing = TXR_TIMING(2, 0);
+        a->len[4] = 12;
+        g_txr.song.pats[1].st[0][0].vol = TXR_ON | 100;
+        g_txr.song.pats[17].st[0][0].vol = TXR_ON | 100;
+        g_txr.song.chain[0] = 0, g_txr.song.chain[1] = 0, g_txr.song.chain[2] = 1, g_txr.song.chain[3] = 17;
+        g_txr.song.chain_len = 4;
+        g_txr.song.chain_on = true;
+        g_txr.song.mute = 1u << 4;
+        g_txr_reload++;
+    }
+    hx_pump(60);
+    hx_tap(410 + 96 + 45, 28);                // SEQ
+    hx_tap(172 + 12 * 52 + 6 + 20, 64 + 58 + 3 * 40 + 17);   // the snare's step 13: picked
+    g_txrs.playing = true;
+    g_txrs.chain_pos = 1;
+    for (int t = 0; t < TXR_TRACKS; t++) g_txrs.step[t] = 6;
+    g_txrs.hit_ms[0] = hx_now_ms();
+    g_txrs.load_pct = 23;
+    g_txr_next = 2;
+    hx_pump(100);
+    hx_save("txr02_1_seq");
+    g_txr_next = -1;
+    g_txrs.playing = false;
+    for (int t = 0; t < TXR_TRACKS; t++) g_txrs.step[t] = -1;
+    hx_tap(410 + 45, 28);                     // SOUND: DRUM 1's OSC
+    hx_pump(100);
+    hx_save("txr02_2_sound");
+    hx_tap(8 + 3 * 144 + 60, 64 + 24);        // SNARE
+    hx_tap(8 + 6 * 126 + 60, 64 + 72);        // LFO
+    hx_pump(100);
+    hx_save("txr02_3_snare_lfo");
+    hx_tap(8 + 6 * 144 + 60, 64 + 24);        // FX
+    hx_pump(100);
+    hx_save("txr02_4_fx");
+    hx_tap(410 + 2 * 96 + 45, 28);            // PROJECT
+    hx_pump(100);
+    hx_save("txr02_5_project");
+    hx_tap(410 + 96 + 45, 28);                // back to SEQ
+
     // a Studio patch: SAVE AS... with its keyboard, then it's in the list
     studio_show_home();
     hx_pump(100);
@@ -559,7 +613,7 @@ int main(void) {
         if (extra) {
             ok = studio_patch_load(extra, err, sizeof err);
             hx_pump(100);
-            for (int i = 0; i < 11; i++) { studio_show_module(i); hx_pump(30); }
+            for (int i = 0; i < 12; i++) { studio_show_module(i); hx_pump(30); }
         }
         hx_pump(100);
         printf("patch load: %s %s\n", ok ? "ok" : "FAILED", err);

@@ -34,9 +34,10 @@
 #include "menu/modTargets.h"
 #include "Preset/InitKit.h"
 
-#if OUTPUT_DMA_SIZE != TXR_ENGINE_BLOCK || INIT_KIT_SIZE - 8 < TXR_KIT_PARAMS
+#if OUTPUT_DMA_SIZE != TXR_ENGINE_BLOCK || INIT_KIT_SIZE - 8 > TXR_KIT_PARAMS
 #error "the LXR block size changed"
 #endif
+_Static_assert(END_OF_SOUND_PARAMETERS == TXR_KIT_PARAMS, "a kit's size changed");
 
 // ---- what the LXR sources expect from the rest of its firmware -------------
 
@@ -67,13 +68,14 @@ static AutomationNode txr_auto[TXR_TRACKS][2];
 
 // ---- the queue from the UI / sequencer to the audio task -------------------
 
-enum { EV_PARAM = 1, EV_HIT, EV_LFO_DEST, EV_VEL_DEST };
+enum { EV_PARAM = 1, EV_HIT, EV_HIT_AT };
 typedef struct {
     uint8_t type, a, b, c;
     uint8_t p1, v1, p2, v2;
+    uint32_t at;            // EV_HIT_AT: the frame it plays at
 } txr_ev_t;
 
-#define TXR_QLEN 1024           // a whole kit (228) fits several times over
+#define TXR_QLEN 1024           // a whole kit (247) fits several times over
 static txr_ev_t *txr_q;
 static volatile uint32_t txr_qw, txr_qr;
 static volatile bool txr_ready;
@@ -159,10 +161,13 @@ static void txr_hit(const txr_ev_t *e)
     else HiHat_trigger(vel, t - 5, note);
 }
 
-static void txr_drain(void)
+static uint32_t txr_frames;     // frames rendered so far
+
+// What is due by the block starting at output frame `start`. A few params per
+// block keeps a kit load from costing one block a lot; a timed hit waits for
+// the block nearest to it (and holds back what came after it).
+static void txr_drain(uint32_t start)
 {
-    // a few params per block keeps a kit load from costing one block a lot;
-    // hits are never held back behind more than that
     int params = 0;
     uint32_t r = txr_qr;
     const uint32_t w = __atomic_load_n(&txr_qw, __ATOMIC_ACQUIRE);
@@ -172,6 +177,9 @@ static void txr_drain(void)
             if (params == 32) break;
             txr_apply_param((uint16_t)(e->a | (e->b << 8)), e->c);
             params++;
+        } else if (e->type == EV_HIT_AT) {
+            if ((int32_t)(e->at - start) >= OUTPUT_DMA_SIZE / 2) break;
+            txr_hit(e);
         } else if (e->type == EV_HIT) {
             txr_hit(e);
         }
@@ -179,6 +187,8 @@ static void txr_drain(void)
     }
     __atomic_store_n(&txr_qr, r, __ATOMIC_RELEASE);
 }
+
+uint32_t txr_engine_frame(void) { return txr_frames; }
 
 // ---- the mixer (mixer.c) ---------------------------------------------------
 
@@ -246,7 +256,7 @@ static int16_t txr_out[OUTPUT_DMA_SIZE * 2], txr_out2[OUTPUT_DMA_SIZE * 2];
 
 static void txr_engine_block(void)
 {
-    txr_drain();
+    txr_drain(txr_frames);
 
     modNode_resetTargets();
     modNode_reassignVeloMod();
@@ -325,18 +335,20 @@ void txr_engine_render(float *l, float *r, int n)
         r += m;
         n -= m;
         txr_pos += m;
+        txr_frames += (uint32_t)m;
     }
 }
 
 void txr_engine_trigger(const txr_hit_t *h)
 {
-    txr_ev_t e = { EV_HIT, h->track, h->vel, h->note, h->p1, h->v1, h->p2, h->v2 };
+    txr_ev_t e = { h->timed ? EV_HIT_AT : EV_HIT, h->track, h->vel, h->note,
+                   h->p1, h->v1, h->p2, h->v2, h->at };
     txr_push(&e);
 }
 
 void txr_engine_param(uint16_t idx, uint8_t val)
 {
-    txr_ev_t e = { EV_PARAM, (uint8_t)(idx & 0xff), (uint8_t)(idx >> 8), val, 0, 0, 0, 0 };
+    txr_ev_t e = { EV_PARAM, (uint8_t)(idx & 0xff), (uint8_t)(idx >> 8), val, 0, 0, 0, 0, 0 };
     txr_push(&e);
 }
 
@@ -356,7 +368,10 @@ void txr_engine_levels(float out[TXR_VOICES])
 }
 
 // preset_init(): the init kit's values follow its 8-byte name
-const uint8_t *const txr_init_kit = initKit + 8;
+// The init kit holds every sound parameter but the last (its 8-byte name
+// first); the rest stay 0.
+static uint8_t txr_kit0[TXR_KIT_PARAMS];
+const uint8_t *const txr_init_kit = txr_kit0;
 
 int txr_engine_init(void *(*alloc)(size_t))
 {
@@ -388,6 +403,7 @@ int txr_engine_init(void *(*alloc)(size_t))
         autoNode_init(&txr_auto[t][1]);
     }
 
+    memcpy(txr_kit0, initKit + 8, INIT_KIT_SIZE - 8);
     for (uint16_t i = 0; i < TXR_KIT_PARAMS; i++) txr_apply_param(i, txr_init_kit[i]);
 
     txr_pos = OUTPUT_DMA_SIZE;

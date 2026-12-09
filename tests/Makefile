@@ -122,9 +122,9 @@ build/test_txr02: test_txr02.c $(TX_SRC) $(TX)/core/txr_engine.h $(TX)/core/txr_
 	@mkdir -p build
 	$(CC) -O2 -g -std=gnu11 -w -fsanitize=address,undefined $(TX_INC) -o $@ test_txr02.c $(TX_SRC) -lz -lm
 
-build/test_txr02_seq: test_txr02_seq.c $(TX)/core/txr_seq.c $(TX)/core/txr_seq.h
+build/test_txr02_seq: test_txr02_seq.c $(TX)/core/txr_seq.c $(TX)/core/txr_seq.h $(TX)/core/txr_file.c $(TX)/core/txr_file.h
 	@mkdir -p build
-	$(CC) $(CFLAGS) -I$(TX)/core -o $@ test_txr02_seq.c $(TX)/core/txr_seq.c
+	$(CC) $(CFLAGS) -I$(TX)/core -o $@ test_txr02_seq.c $(TX)/core/txr_seq.c $(TX)/core/txr_file.c
 
 test: all
 	./build/test_engine

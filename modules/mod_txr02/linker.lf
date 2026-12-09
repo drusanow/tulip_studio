@@ -1,0 +1,22 @@
+# TXR 02's audio path runs from internal RAM, as the other apps' do: the apps
+# execute from PSRAM through a cache both cores share, and a redraw on core 0
+# would otherwise push the sound code out of it mid-block.
+[mapping:mod_txr02]
+archive: libmod_txr02.a
+entries:
+    txr_audio (noflash)
+    txr_engine (noflash)
+    txr_seq (noflash)
+    DrumVoice (noflash)
+    Snare (noflash)
+    CymbalVoice (noflash)
+    HiHat (noflash)
+    Oscillator (noflash)
+    ResonantFilter (noflash)
+    SlopeEg2 (noflash)
+    Decay (noflash)
+    lfo (noflash)
+    modulationNode (noflash)
+    transientGenerator (noflash)
+    BufferTools (noflash)
+    FxBus (noflash)

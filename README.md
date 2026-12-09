@@ -5,8 +5,8 @@ with no MicroPython or AMY.
 
 **One set of apps, two ways to run them.** The start page has two sections:
 
-* **The apps, each on its own:** metroseq and SEQ101 (sequencers), GinTonix and Drumster9 (drum
-  machines), Sloe, Wavetron, JUNO-6, DX7, PLAITS and ENSEMBLE (synths), and EUCLID (rhythm sequencer).
+* **The apps, each on its own:** metroseq and SEQ101 (sequencers), GinTonix, Drumster9 and TXR 02
+  (drum machines), Sloe, Wavetron, JUNO-6, DX7, PLAITS and ENSEMBLE (synths), and EUCLID (rhythm sequencer).
 * **STUDIO:** the same apps together on one clock. It opens on STUDIO SETUP, where you
   pick the apps you want; the Studio page then shows only those.
 
@@ -43,7 +43,7 @@ tried on a Tulip).
   * STUDIO SETUP: pick the apps for the Studio, and come back to add or take out more at
     any time. Only the apps you pick use CPU, RAM or audio time.
   * Switch between them with the blue square, as on the original Tulip.
-  * Tags: metroseq and SEQ101 (SEQUENCER, CV), GinTonix and Drumster9 (DRUMS), Sloe,
+  * Tags: metroseq and SEQ101 (SEQUENCER, CV), GinTonix, Drumster9 and TXR 02 (DRUMS), Sloe,
     Wavetron, JUNO-6, DX7, PLAITS and ENSEMBLE (SYNTH).
   * One tempo and transport, MIDI clock / Start / Stop for all of them.
   * A mixer on the Studio home page: a level, mute, solo and peak meter per app.
@@ -115,6 +115,13 @@ tried on a Tulip).
     TWIST and WARP.
   * Two LFOs, a modulation envelope and a 6-slot modulation matrix.
   * AMY's reverb, factory presets plus your own, and MIDI in with the mod wheel.
+* **[TXR 02](docs/TXR02.md)**: a synth drum machine on the Erica Synths LXR-02's
+  open-source sound engine (GPL-3.0; not made or endorsed by Erica Synths).
+  * Six voices on seven tracks (3 drums, snare, cymbal, closed and open hat), with the
+    LXR-02's oscillators, FM, click samples, filters, LFOs and FX bus.
+  * Its sequencer: 64 patterns of up to 64 steps, velocity, chance, flam, shift and two
+    parameter locks per step, a length per track, shuffle, Euclid, and a pattern chain.
+  * Projects, Studio patches, MIDI notes in.
 * **[`docs/templates/mod_example`](docs/templates/mod_example)**: the smallest complete
   app, as a template.
 
@@ -133,6 +140,8 @@ tried on a Tulip).
 | ![euclid](docs/img/euclid_1_rings.png) | ![dx7 edit](docs/img/dx7_4_edit.png) |
 | **PLAITS** | **ENSEMBLE** |
 | ![plaits](docs/img/plaits_1_panel.png) | ![ensemble](docs/img/ensemble_1_osc.png) |
+| **TXR 02** | **TXR 02: SOUND** |
+| ![txr02](docs/img/txr02_1_seq.png) | ![txr02 sound](docs/img/txr02_2_sound.png) |
 
 *(Device screens are rendered from the real UI code by `tools/ui_preview`.)*
 
@@ -147,6 +156,10 @@ tried on a Tulip).
   Macro Oscillator 2 (Audible Instruments).
 * **ENSEMBLE** uses the 4ms Ensemble Oscillator firmware's DSP by **Matthias Puech and Dan
   Green** (BSD licence, `modules/mod_ensemble/third_party/enosc/LICENSE`).
+* **TXR 02** uses the sound engine of the **Erica Synths LXR-02** firmware (GPL-3.0-only
+  with the terms in `modules/mod_txr02/third_party/lxr/NOTICE.md`), including its
+  transient samples. Erica Synths does not make or endorse TXR 02. Because of this code,
+  a `studio.bin` that includes TXR 02 is covered by the GPL-3.0 as a whole.
 
 What changed in each version: **[docs/RELEASES.md](docs/RELEASES.md)**.
 
@@ -168,6 +181,7 @@ modules/               the apps (each an ESP-IDF component with an app.json)
   mod_euclid/          the Euclidean rhythm sequencer: core/ (host-tested)
   mod_plaits/          the macro oscillator: core/ (host-tested), third_party/ (Plaits DSP)
   mod_ensemble/        the Ensemble Oscillator synth: core/ (host-tested), third_party/ (4ms DSP)
+  mod_txr02/           the synth drum machine: core/ (host-tested), ui/, third_party/ (LXR-02 engine)
 components/
   tulip_studio/        the runtime: master clock, real-time task, MIDI in/out, the CV
                        clock, audio mixer, routing, the squares and the home page

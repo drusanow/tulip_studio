@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "txr_file.h"
 #include "txr_seq.h"
 
 static txr_pat_t pats[TXR_PATTERNS];
@@ -216,6 +217,48 @@ int main(void)
         tl.running = 1; tl.epoch = 3; tl.ref_pos = 0;
         n = txr_player_run(&pl, &song, &tl, 1, NULL, NULL, h, 4096);
         assert(n == 1 && h[0].pos == 0);
+    }
+
+    // a project as bytes and back
+    {
+        static txr_pat_t a[TXR_PATTERNS], b[TXR_PATTERNS];
+        static txr_proj_t pa, pb;
+        uint8_t kit[TXR_KIT_PARAMS];
+        for (int i = 0; i < TXR_KIT_PARAMS; i++) kit[i] = (uint8_t)(i * 7 & 0x7f);
+        txr_proj_init(&pa, a, kit);
+        size_t blank = 0;
+        uint8_t *buf = malloc(txr_proj_pack_max());
+        blank = txr_proj_pack(&pa, buf, txr_proj_pack_max());
+        assert(blank > 0 && blank < 320);           // nothing but the kit
+        strcpy(pa.kit_name, "Hard 909");
+        pa.kit[3] = 99;
+        pa.pat = 17; pa.bpm = 128.5f;
+        pa.song.chain_on = true; pa.song.chain_len = 3;
+        pa.song.chain[0] = 0; pa.song.chain[1] = 17; pa.song.chain[2] = 63;
+        pa.song.mute = 0x05; pa.song.solo = 0x40;
+        a[17].len[2] = 13; a[17].shuffle = 40;
+        a[17].st[0][0].vol = TXR_ON | 100;
+        a[17].st[6][63] = (txr_step_t){ TXR_ON | 5, 64, 67, TXR_TIMING(3, -2), 40, 0, 200, 127 };
+        a[63].st[3][4].vol = TXR_ON | 127;
+        size_t n = txr_proj_pack(&pa, buf, txr_proj_pack_max());
+        assert(n > blank && n < blank + 80);
+        assert(txr_proj_pack(&pa, buf, n - 1) == 0);    // too small: nothing
+        n = txr_proj_pack(&pa, buf, txr_proj_pack_max());
+        uint8_t kit0[TXR_KIT_PARAMS] = {0};
+        pb.song.pats = b;
+        assert(txr_proj_unpack(&pb, buf, n, kit0));
+        assert(!strcmp(pb.kit_name, "Hard 909") && !memcmp(pb.kit, pa.kit, TXR_KIT_PARAMS));
+        assert(pb.pat == 17 && pb.bpm > 128.49f && pb.bpm < 128.51f);
+        assert(pb.song.chain_on && pb.song.chain_len == 3 && pb.song.chain[2] == 63);
+        assert(pb.song.mute == 0x05 && pb.song.solo == 0x40);
+        assert(!memcmp(a, b, sizeof a));
+        assert(!txr_proj_unpack(&pb, (const uint8_t *)"JUNK", 4, kit0));
+        // cut short: what's whole is kept, nothing past the end is read
+        txr_proj_t pc = { .song.pats = b };
+        assert(txr_proj_unpack(&pc, buf, n - 15, kit0));
+        assert(pc.song.chain_len == 3 && b[63].st[3][4].vol == 100);
+        printf("txr seq: a project packs to %zu bytes (blank %zu)\n", n, blank);
+        free(buf);
     }
 
     printf("test_txr02_seq: OK\n");

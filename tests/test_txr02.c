@@ -82,7 +82,7 @@ int main(void)
     static const char *names[7] = { "drum1", "drum2", "drum3", "snare", "cymbal", "hat_closed", "hat_open" };
     double level[7];
     for (int t = 0; t < 7; t++) {
-        txr_hit_t h = { (uint8_t)t, 127, 60, TXR_NO_LOCK, 0, TXR_NO_LOCK, 0 };
+        txr_hit_t h = { (uint8_t)t, 127, 60, TXR_NO_LOCK, 0, TXR_NO_LOCK, 0, false, 0 };
         txr_engine_trigger(&h);
         render(l, r, n);
         level[t] = rms(l, r, 0, 4410);
@@ -109,7 +109,7 @@ int main(void)
         txr_engine_param(vol1, 0);
         render(l, r, 256);
         assert(activeParameters[vol1] == 0);
-        txr_hit_t h = { 0, 127, 60, TXR_NO_LOCK, 0, TXR_NO_LOCK, 0 };
+        txr_hit_t h = { 0, 127, 60, TXR_NO_LOCK, 0, TXR_NO_LOCK, 0, false, 0 };
         txr_engine_trigger(&h);
         render(l, r, 8192);
         printf("txr: drum1 at volume 0: rms %.6f\n", rms(l, r, 0, 8192));
@@ -118,7 +118,7 @@ int main(void)
         render(l, r, n);
 
         // a parameter lock: the same hit with volume locked to 0
-        txr_hit_t hl = { 0, 127, 60, (uint8_t)vol1, 0, TXR_NO_LOCK, 0 };
+        txr_hit_t hl = { 0, 127, 60, (uint8_t)vol1, 0, TXR_NO_LOCK, 0, false, 0 };
         txr_engine_trigger(&hl);
         render(l, r, 8192);
         // the LXR smooths volume changes (SMOOTH_MIXER_VOL_PAN_DRIVE): skip the glide
@@ -135,13 +135,28 @@ int main(void)
         render(l, r, n);
     }
 
+    // a timed hit starts with the 64-frame block nearest its frame
+    {
+        render(l, r, 64 * 30);                          // quiet, and on a block edge
+        uint32_t f0 = txr_engine_frame();
+        txr_hit_t h = { 0, 127, 60, TXR_NO_LOCK, 0, TXR_NO_LOCK, 0, true, f0 + 300 };
+        txr_engine_trigger(&h);
+        render(l, r, 2048);
+        int onset = -1;
+        for (int i = 0; i < 2048 && onset < 0; i++)
+            if (fabsf(l[i]) + fabsf(r[i]) > 1e-4f) onset = i;
+        printf("txr: hit timed for frame 300 starts at %d\n", onset);
+        assert(onset >= 300 - 32 && onset <= 300 + 32);
+        render(l, r, n);
+    }
+
     // the speed: all seven tracks hitting every 16th at 120 BPM
     {
         const int secs = 10;
         clock_t c0 = clock();
         for (int s = 0; s < secs * 8; s++) {
             for (int t = 0; t < 7; t++) {
-                txr_hit_t h = { (uint8_t)t, 100, 60, TXR_NO_LOCK, 0, TXR_NO_LOCK, 0 };
+                txr_hit_t h = { (uint8_t)t, 100, 60, TXR_NO_LOCK, 0, TXR_NO_LOCK, 0, false, 0 };
                 txr_engine_trigger(&h);
             }
             render(l, r, SR / 8);

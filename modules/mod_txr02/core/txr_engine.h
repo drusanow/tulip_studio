@@ -17,7 +17,7 @@
 
 #define TXR_TRACKS      7
 #define TXR_VOICES      6
-#define TXR_KIT_PARAMS  228     // END_OF_SOUND_PARAMETERS: a kit's values
+#define TXR_KIT_PARAMS  247     // END_OF_SOUND_PARAMETERS: a kit's values
 #define TXR_ENGINE_BLOCK 64     // the LXR's block (EGs and LFOs step per block)
 
 /* Sets up the engine; big buffers come from alloc (PSRAM is fine). Loads the
@@ -34,8 +34,15 @@ void txr_engine_render(float *l, float *r, int n);
 typedef struct {
     uint8_t track, vel, note;
     uint8_t p1, v1, p2, v2;
+    bool timed;     // play at frame `at` (txr_engine_frame() + offset), else asap
+    uint32_t at;
 } txr_hit_t;
 void txr_engine_trigger(const txr_hit_t *h);
+
+/* Frames rendered so far: a hit for frame f of the block being rendered is
+ * timed at txr_engine_frame() + f. It starts with the 64-frame block nearest
+ * to it, as the LXR's hits start with a block. Audio task. */
+uint32_t txr_engine_frame(void);
 
 /* Sets one kit parameter (0..TXR_KIT_PARAMS-1) to a raw 0..127 value. */
 void txr_engine_param(uint16_t idx, uint8_t val);
@@ -47,7 +54,7 @@ void txr_engine_kit(const uint8_t *kit);
 void txr_engine_set_bpm(float bpm);
 
 /* The LXR's init kit, as raw kit values. */
-extern const uint8_t *const txr_init_kit;     // TXR_KIT_PARAMS values
+extern const uint8_t *const txr_init_kit;     // TXR_KIT_PARAMS values, set by txr_engine_init()
 
 /* Peak level per voice since the last call (0..1), for the UI's meters. */
 void txr_engine_levels(float out[TXR_VOICES]);

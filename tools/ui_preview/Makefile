@@ -13,6 +13,7 @@ DXM  = ../../modules/mod_dx7
 EUM  = ../../modules/mod_euclid
 PLM  = ../../modules/mod_plaits
 ENM  = ../../modules/mod_ensemble
+TXM  = ../../modules/mod_txr02
 ST   = ../../components/tulip_studio
 CJ   = ../../tests/vendor/cjson
 LA   = ../../launcher/main
@@ -30,7 +31,7 @@ ST_SRC = studio_preview.c studio_stubs.c $(ST)/src/shell.c $(ST)/src/widgets.c $
          $(wildcard $(JNM)/core/*.c) $(JNM)/jn_mod.c $(wildcard $(DXM)/core/*.c) $(DXM)/dx_mod.c \
          $(EUM)/core/eu_model.c $(EUM)/eu_mod.c $(PLM)/core/pl_patch.c $(PLM)/core/pl_fx.c $(PLM)/plt_mod.c \
          $(ENM)/core/en_synth.c $(ENM)/ens_mod.c
-ST_INC = -I$(ENM) -I$(ENM)/core -I$(PLM) -I$(PLM)/core -I$(EUM) -I$(JNM) -I$(DXM) -I$(S1M) -I$(S1M)/core -I$(S1M)/ui -I$(D9M) -I$(D9M)/core -I$(D9M)/ui -I$(MS) -I$(MS)/platform -I$(GXM) -I$(GXM)/core -I$(GXM)/ui -I$(SLM) -I$(WTM) -I$(WTM)/core -I$(WTM)/ui -I$(ST)/include \
+ST_INC = -I$(TXM) -I$(ENM) -I$(ENM)/core -I$(PLM) -I$(PLM)/core -I$(EUM) -I$(JNM) -I$(DXM) -I$(S1M) -I$(S1M)/core -I$(S1M)/ui -I$(D9M) -I$(D9M)/core -I$(D9M)/ui -I$(MS) -I$(MS)/platform -I$(GXM) -I$(GXM)/core -I$(GXM)/ui -I$(SLM) -I$(WTM) -I$(WTM)/core -I$(WTM)/ui -I$(ST)/include \
          -I$(ST)/src -I$(CJ) -DTULIP_FS_ROOT=\"files\"
 LA_SRC = launcher_preview.c $(wildcard $(LA)/ui/*.c) $(wildcard $(LA)/core/*.c) $(HAL_UI)
 
@@ -71,10 +72,20 @@ build/libensemble.a: $(EN_CC)
 	for f in $(EN_CC); do g++ $(EN_FLAGS) -c $$f -o build/enobj/$$(basename $$f).o || exit 1; done
 	ar rcs $@ build/enobj/*.o
 
-build/studio_preview: build/liblvgl.a build/libplaits.a build/libensemble.a $(ST_SRC) harness.h ../../tests/build/gamma9001.bin
+# TXR 02: the LXR's sources and its shims have their own include paths
+TX_SRC = $(shell find $(TXM)/third_party/lxr/Src -name '*.c') $(wildcard $(TXM)/core/*.c) $(TXM)/txr_audio.c \
+	$(TXM)/txr_mod.c $(wildcard $(TXM)/ui/*.c)
+TX_INC = -I$(TXM) -I$(TXM)/core -I$(TXM)/ui -I$(TXM)/port/shim -I$(TXM)/third_party/lxr/Inc \
+	-I$(TXM)/third_party/lxr/Inc/Soundengine -I$(ST)/include -I$(CJ) -DTULIP_FS_ROOT=\"files\"
+build/libtxr.a: build/lv_conf.h $(TX_SRC)
+	mkdir -p build/txobj
+	for f in $(TX_SRC); do cc $(BASE) $(TX_INC) -c $$f -o build/txobj/$$(basename $$f).o || exit 1; done
+	ar rcs $@ build/txobj/*.o
+
+build/studio_preview: build/liblvgl.a build/libplaits.a build/libensemble.a build/libtxr.a $(ST_SRC) harness.h ../../tests/build/gamma9001.bin
 	mkdir -p build/stobj
 	for f in $(ST_SRC); do cc $(BASE) $(ST_INC) -c $$f -o build/stobj/$$(basename $$f).o || exit 1; done
-	g++ -o $@ build/stobj/*.o build/liblvgl.a build/libplaits.a build/libensemble.a -lm
+	g++ -o $@ build/stobj/*.o build/libtxr.a build/liblvgl.a build/libplaits.a build/libensemble.a -lz -lm
 
 build/launcher_preview: build/liblvgl.a $(LA_SRC) harness.h
 	cc $(BASE) -I$(LA) -I$(LA)/ui -I$(LA)/core -o $@ $(LA_SRC) build/liblvgl.a -lm
