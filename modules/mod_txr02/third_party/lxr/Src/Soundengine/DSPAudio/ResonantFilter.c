@@ -1,3 +1,4 @@
+/* Tulip Studio: the voices run at VOICE_FS (config.h, TXR_VDIV) */
 /* Tulip Studio: divisions in the per-sample paths are TXR_RCP() (port/shim/txr_float.h) */
 /*
  * ResonantFilter.c
@@ -79,9 +80,11 @@ IN_ITCM_RAM float fastTan(float x)
 #endif
 }
 //------------------------------------------------------------------------------------
+// Tulip Studio: f is a fraction of REAL_FS; the voice runs at VOICE_FS
+#define SVF_FV(fl) fminf((fl)->f * TXR_VDIV, 0.45f)
 IN_ITCM_RAM void SVF_recalcFreq(ResonantFilter* filter)
 {
-	filter->g  = fastTan(M_PI * filter->f );
+	filter->g  = fastTan(M_PI * SVF_FV(filter));
 #if USE_SHAPER_NONLINEARITY
 	setDistortionShape(&filter->shaper, filter->drive);
 #endif
@@ -101,7 +104,7 @@ IN_ITCM_RAM void SVF_setDrive(ResonantFilter* filter,float drive)
 IN_ITCM_RAM void SVF_directSetFilterValue(ResonantFilter* filter, float val)
 {
 	filter->f = val*(0.5f*0.90f);
-	filter->g  = fastTan(M_PI * filter->f );
+	filter->g  = fastTan(M_PI * SVF_FV(filter));
 
 }
 //------------------------------------------------------------------------------------
@@ -160,14 +163,14 @@ IN_ITCM_RAM void SVF_calcBlockZDF(ResonantFilter* filter, const uint8_t type, in
 	uint8_t i;
 	const float f 	= filter->g;
 	//fix unstable filter for high f and r settings
-	const float R 	= filter->f >= 0.4499f ? 1 : filter->q;
+	const float R 	= SVF_FV(filter) >= 0.4499f ? 1 : filter->q;
 	const float ff 	= f*f;
 
 	if(type== FILTER_OFF) return;
 	if(type == FILTER_NAIVE_2_POLE)
 	{
 
-		float f_lp2 = filter->f * 2.21f;
+		float f_lp2 = SVF_FV(filter) * 2.21f;
 		for(i=0;i<size;i++)
 		{
 			/* alternative 2Pole LP filter to fix the kick transient problems with the nonlinear ZDF LP */
@@ -214,6 +217,9 @@ IN_ITCM_RAM void SVF_calcBlockZDF(ResonantFilter* filter, const uint8_t type, in
 
 		filter->s1 = removeMaliciousSample(filter->s1);
 		filter->s2 = removeMaliciousSample(filter->s2);
+		// Tulip Studio: with linear integrators (t0 = t1 = 1) the denominators are per block
+		const float g0c = TXR_RCP(1.f + f*2*R);
+		const float y1k = TXR_RCP(ff*g0c + 1.f);
 		for(i=0;i<size;i++)
 		{
 
@@ -248,8 +254,10 @@ IN_ITCM_RAM void SVF_calcBlockZDF(ResonantFilter* filter, const uint8_t type, in
 
 			// g# the denominators for solutions of individual stages
 
-#if !USE_FMAF
+#if ENABLE_NONLINEAR_INTEGRATORS
 			const float g0 = TXR_RCP(1.f + f*t0*2*R);
+#elif !USE_FMAF
+			const float g0 = g0c;
 #else
 			//result = a × b + c
 			const float g0 = TXR_RCP(fmaf(f*t0 , 2.f*R, 1.f));
@@ -260,8 +268,10 @@ IN_ITCM_RAM void SVF_calcBlockZDF(ResonantFilter* filter, const uint8_t type, in
 			// solve feedback
 			const float f1 = ff*g0*t0*t1;
 
-#if !USE_FMAF
+#if ENABLE_NONLINEAR_INTEGRATORS
 			float y1=(f1*x+s2+f*g0*t1*s1)*TXR_RCP(f1+1);
+#elif !USE_FMAF
+			float y1=(f1*x+s2+f*g0*t1*s1)*y1k;
 #else
 			const float tmpA = fmaf(f1, x, s2);
 			const float tmpB = fmaf(f*g0, t1*s1, tmpA);
@@ -271,10 +281,11 @@ IN_ITCM_RAM void SVF_calcBlockZDF(ResonantFilter* filter, const uint8_t type, in
 
 			// solve the remaining stages with nonlinear gain
 			 const float xx = t0*(x - y1);
-			 const float y0 = (softClipTwo(s1) + f*xx)*g0;
+			 const float cs1 = softClipTwo(s1); // Tulip Studio: once, not twice
+			 const float y0 = (cs1 + f*xx)*g0;
 
 #if !USE_FMAF
-			filter->s1   = softClipTwo(filter->s1) + 2*f*(xx - t0*2*R*y0);
+			filter->s1   = cs1 + 2*f*(xx - t0*2*R*y0);
 #else
 			 filter->s1 = fmaf(2*f , (xx - t0*2*R*y0), softClipTwo(filter->s1));
 #endif
@@ -381,14 +392,14 @@ IN_ITCM_RAM void SVF_calcBlockCheapZDF(ResonantFilter* filter, const uint8_t typ
 	uint8_t i;
 	const float f 	= filter->g;
 	//fix unstable filter for high f and r settings
-	const float R 	= filter->f >= 0.4499f ? 1 : filter->q;
+	const float R 	= SVF_FV(filter) >= 0.4499f ? 1 : filter->q;
 	const float ff 	= f*f;
 
 	if(type== FILTER_OFF) return;
 	if(type == FILTER_NAIVE_2_POLE)
 	{
 
-		float f_lp2 = filter->f * 2.21f;
+		float f_lp2 = SVF_FV(filter) * 2.21f;
 		for(i=0;i<size;i++)
 		{
 			/* alternative 2Pole LP filter to fix the kick transient problems with the nonlinear ZDF LP */
@@ -482,10 +493,11 @@ IN_ITCM_RAM void SVF_calcBlockCheapZDF(ResonantFilter* filter, const uint8_t typ
 
 			// solve the remaining stages with nonlinear gain
 			 const float xx = t0*(x - y1);
-			 const float y0 = (softClipTwo(s1) + f*xx)*g0;
+			 const float cs1 = softClipTwo(s1); // Tulip Studio: once, not twice
+			 const float y0 = (cs1 + f*xx)*g0;
 
 #if !USE_FMAF
-			filter->s1   = softClipTwo(filter->s1) + 2*f*(xx - t0*2*R*y0);
+			filter->s1   = cs1 + 2*f*(xx - t0*2*R*y0);
 #else
 			 filter->s1 = fmaf(2*f , (xx - t0*2*R*y0), softClipTwo(filter->s1));
 #endif

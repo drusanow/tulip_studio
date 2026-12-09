@@ -75,6 +75,12 @@
  * LXR-02's 44140 Hz), so pitches stay exact. */
 #define REAL_FS				(float)44100.f//(float)44140.f//((float)44002.7573529412f) 	// since the prescaler wont allow for accurate 44.1kHz
 #define REAL_FS2			(REAL_FS/2.f)
+// Tulip Studio: the voices are computed at REAL_FS/TXR_VDIV and doubled up
+// for the mixer and FX, which stay at REAL_FS (core/txr_engine.c)
+#ifndef TXR_VDIV
+#define TXR_VDIV 2
+#endif
+#define VOICE_FS			(REAL_FS/TXR_VDIV)
 													  	// this is the real sample rate our system is running
 //the number of drum voices (bd tom1 tom2)
 #define NUM_DRUM_VOICES 3

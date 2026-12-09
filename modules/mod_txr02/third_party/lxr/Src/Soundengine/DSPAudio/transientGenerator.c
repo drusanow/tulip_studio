@@ -1,3 +1,4 @@
+/* Tulip Studio: the voices run at VOICE_FS (config.h, TXR_VDIV) */
 /*
  * transientGenerator.c
  *
@@ -58,7 +59,7 @@ void transient_trigger(TransientGenerator* transient)
 			uint32_t phase = transient->phase;
 			phase = phase >> 20;
 			buf[i] = transient->volume*(transientData[transient->waveform-2][phase]*256) /* Tulip Studio: was <<8 */ * (phase < TRANSIENT_SAMPLE_LENGTH);//* transientVolumeTable[phase>>5];
-			transient->phase +=  (transient->pitch*(1<<20)); //2311061504 => 2204<<20
+			transient->phase +=  (transient->pitch*(TXR_VDIV<<20)); //2311061504 => 2204<<20
 		}
 		else
 		{

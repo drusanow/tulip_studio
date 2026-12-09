@@ -26,7 +26,12 @@ typedef struct OnePoleStruct
 } OnePoleFilter;
 //-------------------------------------------------------------
 void initOnePole(OnePoleFilter* filter);
-float calcOnePole(OnePoleFilter* filter, double input);
+// Tulip Studio: inline, it runs per sample in every voice
+static inline float calcOnePole(OnePoleFilter* filter, double input)
+{
+	filter->b = filter->b + filter->r * (input - filter->b);
+	return filter->b;
+}
 float calcOnePoleAdaptiveVolume(OnePoleFilter* filter, double input);
 void calcOnePoleBlock(OnePoleFilter* filter, int16_t* buf, const uint8_t size);
 void calcOnePoleBlockFixedInput(OnePoleFilter* filter, float input,float* output, const uint8_t size);

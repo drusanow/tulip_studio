@@ -100,8 +100,17 @@ with their velocity:
 
 The sound is the LXR-02's own engine code, with these changes for the Tulip:
 
-* It runs at 44,100 Hz (the LXR-02 runs at about 44,140 Hz), in the same 64-sample
+* The output runs at 44,100 Hz (the LXR-02 runs at about 44,140 Hz), in the same 64-sample
   blocks: envelopes and LFOs step once per block, as on the original.
+* To save CPU, the voices are computed at half that rate, 22,050 Hz, and doubled back up
+  for the mixer, the decimator and the FX bus, which stay at 44,100 Hz. This roughly
+  halves what the voices cost. The price is in the top octave:
+  * nothing from the voices goes above about 11 kHz, so hats and cymbals are duller and
+    about a quarter quieter, and high, bright sounds alias (a grainier, lo-fi top end);
+  * a filter's cutoff tops out at about 10 kHz (a setting above that acts as 10 kHz);
+  * pitches, decays, envelopes and the transients keep their timing and tuning.
+  `TXR_VDIV` in `third_party/lxr/Inc/Soundengine/config.h` is the switch: 1 computes the
+  voices at the full rate again.
 * The sequencer's timing follows the Studio clock. Flam and shift work in the LXR-02's
   24 pulses per step. Shuffle delays every other 16th by the LXR-02's amount, but keeps
   the tempo steady (the original's clock slows a little with shuffle on).
@@ -114,7 +123,10 @@ The sound is the LXR-02's own engine code, with these changes for the Tulip:
 * A voice that has finished sounding (its amp envelope ended, and silent for 4 blocks)
   isn't computed until its next hit; the LXR-02 computes every voice all the time.
 * Divisions in the per-sample paths use the ESP32-S3's reciprocal instruction (as exact as
-  a float holds) instead of a library call.
+  a float holds) instead of a library call. The filter works out its two divisions once
+  per block rather than per sample, and soft-clips its state once per sample rather than
+  twice; the oscillators interpolate in 32-bit rather than 64-bit integers. These don't
+  change the sound.
 * Every 2 seconds the serial log shows the engine's cost: `txr02: engine N% of a core:`
   with each voice (d1 d2 d3 sn cy hh), the FX and the rest, and how many voices are awake.
 * The delay's memory holds 32-bit floats (the original uses 16-bit half floats).

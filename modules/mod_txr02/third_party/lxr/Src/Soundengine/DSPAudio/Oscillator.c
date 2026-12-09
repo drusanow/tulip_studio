@@ -1,3 +1,4 @@
+/* Tulip Studio: the voices run at VOICE_FS (config.h, TXR_VDIV); 32-bit interpolation */
 /*
  * Oscillator.c
  *
@@ -21,7 +22,7 @@
 
 static __inline uint32_t freq2PhaseIncr(const float f) //4096
 {
-	return (((TABLESIZE*f)/REAL_FS))*1048576 ; // 1048576 <-> (<<20)
+	return (((TABLESIZE*f)/VOICE_FS))*1048576 ; // 1048576 <-> (<<20)
 }
 //TODO die phaseInc berechnung kann man doch sicher per LUT machen!
 //-----------------------------------------------------------
@@ -44,12 +45,12 @@ static __inline uint8_t freqToTableIndex(const float f)
 //-----------------------------------------------------------
 static __inline uint32_t freq2PhaseIncr1024(const float f)
 {
-	return (((1024*f)/REAL_FS))*4194304 ; //(<<22)
+	return (((1024*f)/VOICE_FS))*4194304 ; //(<<22)
 }
 //-----------------------------------------------------------
 static __inline uint32_t freq2PhaseIncr32767(const float f)
 {
-	return (((1024*f)/REAL_FS))*131072 ; //(<<17)
+	return (((1024*f)/VOICE_FS))*131072 ; //(<<17)
 }
 //-----------------------------------------------------------
 IN_ITCM_RAM void calcSineBlock(OscInfo* osc, int16_t* buf, const uint8_t size ,const float gain)
@@ -71,7 +72,7 @@ IN_ITCM_RAM void calcSineBlock(OscInfo* osc, int16_t* buf, const uint8_t size ,c
 			//oscOut += frac*(sine_table[itg] - oscOut);
 			//a + t * (b - a);
 			uint32_t frac = index&0xFFFFF;
-			oscOut = oscOut + (int16_t)(((int64_t)(sine_table[itg] - oscOut) * frac)   >>20);
+			oscOut = oscOut + (int16_t)(((int32_t)(sine_table[itg] - oscOut) * (int32_t)(frac >> 8)) >> 12) /* Tulip Studio: 32-bit */;
 		#else
 			oscOut = sine_table[itg];
 		#endif
@@ -95,7 +96,7 @@ int16_t calcSine(OscInfo* osc)
 	//float frac	= (index&0x7ffff)*0.0000019073486328125f;
 	//oscOut += frac*(sine_table[itg] - oscOut);
 	uint32_t frac = index&0xFFFFF;
-	oscOut = oscOut + (int16_t)(((int64_t)(sine_table[itg] - oscOut) * frac)   >>20);
+	oscOut = oscOut + (int16_t)(((int32_t)(sine_table[itg] - oscOut) * (int32_t)(frac >> 8)) >> 12) /* Tulip Studio: 32-bit */;
 #else
 	oscOut = sine_table[itg];
 #endif
@@ -122,7 +123,7 @@ IN_ITCM_RAM void calcFmSineBlock(OscInfo* osc, int16_t* modBuffer, int16_t* buf,
 		//const float frac	= (index&0x7ffff)*0.0000019073486328125f;
 		//oscOut += frac*(sine_table[itg] - oscOut);
 		uint32_t frac = index&0xFFFFF;
-		oscOut = oscOut + (int16_t)(((int64_t)(sine_table[itg] - oscOut) * frac)   >>20);
+		oscOut = oscOut + (int16_t)(((int32_t)(sine_table[itg] - oscOut) * (int32_t)(frac >> 8)) >> 12) /* Tulip Studio: 32-bit */;
 	#else
 		oscOut = sine_table[itg];
 	#endif
@@ -145,7 +146,7 @@ int16_t calcFmSine(OscInfo* osc, OscInfo* modOsc)
 	//const float frac	= (index&0x7ffff)*0.0000019073486328125f;
 	//oscOut += frac*(sine_table[itg] - oscOut);
 	uint32_t frac = index&0xFFFFF;
-	oscOut = oscOut + (int16_t)(((int64_t)(sine_table[itg] - oscOut) * frac)   >>20);
+	oscOut = oscOut + (int16_t)(((int32_t)(sine_table[itg] - oscOut) * (int32_t)(frac >> 8)) >> 12) /* Tulip Studio: 32-bit */;
 #else
 	oscOut = sine_table[itg];
 #endif
@@ -174,7 +175,7 @@ IN_ITCM_RAM void calcFmBlock(OscInfo* osc, const int16_t table[][1024], int16_t*
 		//const float frac	= (index&0x003FFFFF)*2.38418579101562e-07f;
 		//oscOut += frac*(table[osc->tableOffset][itg] - oscOut);
 		uint32_t frac = index & 0x3FFFFF;
-		oscOut = oscOut + (int16_t)(((int64_t)(table[osc->tableOffset][itg] - oscOut) * frac)   >>22);
+		oscOut = oscOut + (int16_t)(((int32_t)(table[osc->tableOffset][itg] - oscOut) * (int32_t)(frac >> 10)) >> 12) /* Tulip Studio: 32-bit */;
 
 	#else
 		oscOut = table[overtoneIndex][itg];
@@ -207,7 +208,7 @@ void calcPwmFmBlock(OscInfo* osc, int16_t* modBuffer, int16_t* buf, uint8_t size
 		//const float frac	= (index&0x003FFFFF)*2.38418579101562e-07f;
 		//oscOut += frac*(sawTable[osc->tableOffset][itg] - oscOut);
 		uint32_t frac = index & 0x3FFFFF;
-		oscOut = oscOut + (int16_t)(((int64_t)(sawTable[osc->tableOffset][itg] - oscOut) * frac)   >>22);
+		oscOut = oscOut + (int16_t)(((int32_t)(sawTable[osc->tableOffset][itg] - oscOut) * (int32_t)(frac >> 10)) >> 12) /* Tulip Studio: 32-bit */;
 
 		int16_t osc2Out = sawTable[osc->tableOffset][itg2];// * -1;
 		/* The row is 1024 long and the phase wraps, so the sample after 1023 is 0
@@ -216,7 +217,7 @@ void calcPwmFmBlock(OscInfo* osc, int16_t* modBuffer, int16_t* buf, uint8_t size
 		//const float frac	= (index&0x003FFFFF)*2.38418579101562e-07f;
 		frac = index2 & 0x3FFFFF;
 		//osc2Out += frac*(sawTable[osc->tableOffset][itg2] * -1 - osc2Out);
-		osc2Out = osc2Out + (int16_t)(((int64_t)(sawTable[osc->tableOffset][itg2] - osc2Out) * frac)   >>22);
+		osc2Out = osc2Out + (int16_t)(((int32_t)(sawTable[osc->tableOffset][itg2] - osc2Out) * (int32_t)(frac >> 10)) >> 12) /* Tulip Studio: 32-bit */;
 
 		oscOut =  __QSUB16(oscOut,osc2Out);
 
@@ -249,7 +250,7 @@ int16_t calcFm(OscInfo* osc, OscInfo* modOsc, const int16_t table[][1024])
 	//const float frac	= (index&0x003FFFFF)*2.38418579101562e-07f;
 	//oscOut += frac*(table[osc->tableOffset][itg] - oscOut);
 	uint32_t frac = index & 0x3FFFFF;
-	oscOut = oscOut + (int16_t)(((int64_t)(table[osc->tableOffset][itg] - oscOut) * frac)   >>22);
+	oscOut = oscOut + (int16_t)(((int32_t)(table[osc->tableOffset][itg] - oscOut) * (int32_t)(frac >> 10)) >> 12) /* Tulip Studio: 32-bit */;
 #else
 	oscOut = table[overtoneIndex][itg];
 #endif
@@ -480,7 +481,7 @@ IN_ITCM_RAM void calcWavetableOscBlock(OscInfo* osc, const int16_t table[][1024]
 			   table. */
 			itg = (itg + 1u) & 0x3FFu;
 			uint32_t frac = oscPhase & 0x3FFFFF;
-			oscOut = oscOut + (int16_t)(((int64_t)(table[osc->tableOffset][itg] - oscOut) * frac)   >>22);
+			oscOut = oscOut + (int16_t)(((int32_t)(table[osc->tableOffset][itg] - oscOut) * (int32_t)(frac >> 10)) >> 12) /* Tulip Studio: 32-bit */;
 		#else
 			oscOut = table[osc->tableOffset][itg];
 		#endif
@@ -507,7 +508,7 @@ int16_t calcWavetableOsc(OscInfo* osc,  const int16_t table[][1024])
 	//const float frac = (itg&0x003FFFFF)*2.38418579101562e-07f; //2.38... => 1.f/0x3fffff
 	//oscOut += frac*(table[osc->tableOffset][itg] - oscOut);
 	uint32_t frac = oscPhase & 0x3FFFFF;
-	oscOut = oscOut + (int16_t)(((int64_t)(table[osc->tableOffset][itg] - oscOut) * frac)   >>22);
+	oscOut = oscOut + (int16_t)(((int32_t)(table[osc->tableOffset][itg] - oscOut) * (int32_t)(frac >> 10)) >> 12) /* Tulip Studio: 32-bit */;
 #else
 	oscOut = table[osc->tableOffset][itg];
 #endif
@@ -699,7 +700,7 @@ IN_ITCM_RAM void calcPwmBlock(OscInfo* osc, int16_t* buf, uint8_t size ,const fl
 			//const float frac = (itg&0x003FFFFF)*2.38418579101562e-07f;
 			//oscOut += frac*(sawTable[osc->tableOffset][itg] - oscOut);
 			uint32_t frac = oscPhase & 0x3FFFFF;
-			oscOut = oscOut + (int16_t)(((int64_t)(sawTable[osc->tableOffset][itg] - oscOut) * frac)   >>22);
+			oscOut = oscOut + (int16_t)(((int32_t)(sawTable[osc->tableOffset][itg] - oscOut) * (int32_t)(frac >> 10)) >> 12) /* Tulip Studio: 32-bit */;
 
 			int16_t osc2Out = sawTable[osc->tableOffset][itg2] ;//* -1;
 			/* The row is 1024 long and the phase wraps, so the sample after 1023 is 0
@@ -708,7 +709,7 @@ IN_ITCM_RAM void calcPwmBlock(OscInfo* osc, int16_t* buf, uint8_t size ,const fl
 			//const float frac	= (index&0x003FFFFF)*2.38418579101562e-07f;
 			//osc2Out += frac*(sawTable[osc->tableOffset][itg2] * -1 - osc2Out);
 			frac = oscPhase2 & 0x3FFFFF;
-			osc2Out = osc2Out + (int16_t)(((int64_t)(sawTable[osc->tableOffset][itg2] - osc2Out) * frac)   >>22);
+			osc2Out = osc2Out + (int16_t)(((int32_t)(sawTable[osc->tableOffset][itg2] - osc2Out) * (int32_t)(frac >> 10)) >> 12) /* Tulip Studio: 32-bit */;
 
 			oscOut =  __QSUB16(oscOut,osc2Out);
 

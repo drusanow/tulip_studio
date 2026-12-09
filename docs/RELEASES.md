@@ -14,6 +14,8 @@
     shift and two parameter locks; a length per track, shuffle, Euclid; a pattern chain.
   * KIT: 13 factory kits made for TXR 02, and your own kits in `/files/txr02/kits`.
   * PROJECT: projects in `/files/txr02/projects`, the setup, MIDI notes in.
+  * The voices run at 22,050 Hz to save CPU (duller hats and cymbals); the mix and FX at
+    44,100 Hz.
   * A `studio.bin` with TXR 02 in it is covered by the GPL-3.0 as a whole.
 * **PLAITS** ([docs](PLAITS.md)): Mutable Instruments' Plaits macro oscillator, laid out
   like VCV Rack's Macro Oscillator 2.

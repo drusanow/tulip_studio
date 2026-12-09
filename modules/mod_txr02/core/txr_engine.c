@@ -282,6 +282,30 @@ static void txr_route(uint8_t v, uint8_t dest, float panL, float panR,
 
 static int16_t txr_out[OUTPUT_DMA_SIZE * 2], txr_out2[OUTPUT_DMA_SIZE * 2];
 
+// The voices run at VOICE_FS (config.h): TXR_VDIV times fewer samples, which
+// is most of the engine's cost. Their block is stretched back to REAL_FS by
+// linear interpolation before the mixer, decimator and FX.
+#define TXR_VBLOCK (OUTPUT_DMA_SIZE / TXR_VDIV)
+static int16_t txr_vlast[6];
+
+static void txr_upsample(uint8_t v, int16_t *s)
+{
+#if TXR_VDIV == 2
+    const int16_t last = s[TXR_VBLOCK - 1];
+    for (int k = TXR_VBLOCK - 1; k >= 0; k--) {
+        const int a = k ? s[k - 1] : txr_vlast[v];
+        const int b = s[k];
+        s[2 * k + 1] = (int16_t)b;
+        s[2 * k] = (int16_t)((a + b) >> 1);
+    }
+    txr_vlast[v] = last;
+#elif TXR_VDIV != 1
+#error "TXR_VDIV is 1 or 2"
+#else
+    (void)v; (void)s;
+#endif
+}
+
 static void txr_engine_block(void)
 {
     const uint32_t txr_c0 = txr_now();
@@ -328,18 +352,19 @@ static void txr_engine_block(void)
         if (txr_quiet[v] >= TXR_SLEEP && eg_done) continue;
         float pl, pr;
         if (v < 3) {
-            calcDrumVoiceSyncBlock(v, s, OUTPUT_DMA_SIZE);
+            calcDrumVoiceSyncBlock(v, s, TXR_VBLOCK);
             pl = voiceArray[v].triggeredPanL; pr = voiceArray[v].triggeredPanR;
         } else if (v == 3) {
-            Snare_calcSyncBlock(s, OUTPUT_DMA_SIZE);
+            Snare_calcSyncBlock(s, TXR_VBLOCK);
             pl = snareVoice.triggeredPanL; pr = snareVoice.triggeredPanR;
         } else if (v == 4) {
-            Cymbal_calcSyncBlock(s, OUTPUT_DMA_SIZE);
+            Cymbal_calcSyncBlock(s, TXR_VBLOCK);
             pl = cymbalVoice.triggeredPanL; pr = cymbalVoice.triggeredPanR;
         } else {
-            HiHat_calcSyncBlock(s, OUTPUT_DMA_SIZE);
+            HiHat_calcSyncBlock(s, TXR_VBLOCK);
             pl = hatVoice.triggeredPanL; pr = hatVoice.triggeredPanR;
         }
+        txr_upsample(v, s);
         bool zero = eg_done;
         for (int i = 0; zero && i < OUTPUT_DMA_SIZE; i++) zero = s[i] == 0;
         txr_quiet[v] = zero ? (txr_quiet[v] < TXR_SLEEP ? txr_quiet[v] + 1 : TXR_SLEEP) : 0;
