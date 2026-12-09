@@ -16,7 +16,7 @@ SRC = $(ENGINE)/seq_engine.c $(ENGINE)/seq_model.c $(ENGINE)/seq_clock.c $(HAL)/
       $(STUDIO)/src/tclock.c $(STUDIO)/src/midi_parse.c
 HDR = $(wildcard $(ENGINE)/*.h)
 
-all: build/test_engine build/test_midi_touch build/test_launcher build/test_studio build/test_gx build/gx_tool build/test_sloe build/test_wavetron build/test_d9 build/test_s101 build/test_juno build/test_dx7 build/test_euclid build/test_plaits build/test_ensemble build/gamma9001.bin build/sim
+all: build/test_engine build/test_midi_touch build/test_launcher build/test_studio build/test_gx build/gx_tool build/test_sloe build/test_wavetron build/test_d9 build/test_s101 build/test_juno build/test_dx7 build/test_euclid build/test_plaits build/test_ensemble build/test_txr02 build/gamma9001.bin build/sim
 
 build/test_engine: test_engine.c $(SRC) $(HDR) $(ENGINE)/seq_json.c
 	@mkdir -p build
@@ -113,6 +113,15 @@ build/test_ensemble: test_ensemble.c $(EN)/core/en_synth.c $(EN)/core/en_synth.h
 	$(CXX) -O2 -g -std=gnu++17 -w -fsanitize=address,undefined -I$(EN_T) -I$(EN_T)/src -I$(EN_T)/easiglib \
 		-I$(EN)/core -o $@ build/test_ensemble.o build/en_synth.o $(EN_CC) -lm
 
+# TXR 02: the LXR-02 engine (GPL-3.0, third_party/lxr) with the port's shims
+TX = ../modules/mod_txr02
+TX_L = $(TX)/third_party/lxr
+TX_SRC = $(shell find $(TX_L)/Src -name '*.c') $(TX)/core/txr_engine.c $(TX)/core/txr_tables.c $(TX)/core/txr_tables_data.c
+TX_INC = -I$(TX)/port/shim -I$(TX_L)/Inc -I$(TX_L)/Inc/Soundengine -I$(TX)/core
+build/test_txr02: test_txr02.c $(TX_SRC) $(TX)/core/txr_engine.h $(TX)/core/txr_tables.h
+	@mkdir -p build
+	$(CC) -O2 -g -std=gnu11 -w -fsanitize=address,undefined $(TX_INC) -o $@ test_txr02.c $(TX_SRC) -lz -lm
+
 test: all
 	./build/test_engine
 	./build/test_midi_touch
@@ -128,6 +137,7 @@ test: all
 	./build/test_euclid
 	./build/test_plaits
 	./build/test_ensemble
+	./build/test_txr02
 	python3 gx_parity.py
 	python3 py_parity.py
 
