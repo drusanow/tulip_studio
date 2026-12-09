@@ -386,7 +386,7 @@ static void enable(bool on, int64_t now) {
 tmod_t mod_txr02 = {
     .name = "txr02",
     .title = "TXR 02",
-    .blurb = "6-voice synth drum machine from the LXR-02's open-source engine: 64 patterns, chains",
+    .blurb = "6-voice synth drums on the LXR-02's open-source engine: 64 patterns, chains",
     .role = TMOD_DRUMS,
     .flags = TMOD_F_AUDIO | TMOD_F_CLOCKED,
     .init = init,

@@ -32,7 +32,11 @@
 #include "Soundengine/FxBus.h"
 #include "frontPanelParser_ui.h"
 #include "menu/modTargets.h"
+// its declaration is old-style ("const extern"): the LXR's header, kept as it is
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wold-style-declaration"
 #include "Preset/InitKit.h"
+#pragma GCC diagnostic pop
 
 #if OUTPUT_DMA_SIZE != TXR_ENGINE_BLOCK || INIT_KIT_SIZE - 8 > TXR_KIT_PARAMS
 #error "the LXR block size changed"

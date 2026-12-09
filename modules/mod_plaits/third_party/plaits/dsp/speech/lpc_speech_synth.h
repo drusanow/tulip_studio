@@ -75,9 +75,11 @@ class LPCSpeechSynth {
     if (!interpolate) {
       frame_fractional = 0.0f;
     }
+    // (Tulip Studio: unblended, the next frame isn't read - it can be past
+    // the end of the table)
     PlayFrame(
         frames[frame_integral],
-        frames[frame_integral + 1],
+        frames[frame_integral + (interpolate ? 1 : 0)],
         frame_fractional);
   }
 
