@@ -358,8 +358,8 @@ static void init(void) {
     for (int t = 0; t < TXR_TRACKS; t++) g_txrs.step[t] = -1;
     if (!g_txrs.ok) {
         ESP_LOGE(TAG, "no room for the engine");
-        static txr_pat_t one;   // the UI still has something to show
-        txr_proj_init(&g_txr, pats ? pats : &one, txr_init_kit);
+        if (!pats) pats = calloc(TXR_PATTERNS, sizeof *pats);   // the UI still has patterns to show
+        if (pats) txr_proj_init(&g_txr, pats, txr_init_kit);
         return;
     }
     txr_proj_init(&g_txr, pats, txr_init_kit);
