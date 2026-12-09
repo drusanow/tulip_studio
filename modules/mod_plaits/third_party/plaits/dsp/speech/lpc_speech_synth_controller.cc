@@ -282,7 +282,10 @@ void LPCSpeechSynthController::Render(
         true);
   } else {
     if (remaining_frame_samples_ == 0) {
-      synth_.PlayFrame(frames, float(playback_frame_), false);
+      // (Tulip Studio: held at the end of the last word, the frame is one
+      // past the table)
+      const int f = playback_frame_ < num_frames ? playback_frame_ : num_frames - 1;
+      synth_.PlayFrame(frames, float(f), false);
       remaining_frame_samples_ = kSampleRate / kLPCSpeechSynthFPS * \
           time_stretch;
       ++playback_frame_;
