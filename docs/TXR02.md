@@ -108,6 +108,9 @@ The sound is the LXR-02's own engine code, with these changes for the Tulip:
 * A step's hit starts on the 64-sample block nearest to it (within 0.7 ms).
 * On the LXR-02, a flam or shift on one track can cut a note on another. Here each track
   keeps its own.
+* The engine computes in single precision (`float`) where the LXR-02 uses `double`: the
+  ESP32-S3 has no double-precision FPU (`port/shim/txr_float.h`). The PC tests give the
+  same levels either way.
 * The delay's memory holds 32-bit floats (the original uses 16-bit half floats).
 * The reverb, the morph between kits and the LXR-02's own preset and sample files are not
   part of this version.

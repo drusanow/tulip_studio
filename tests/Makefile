@@ -118,11 +118,13 @@ TX = ../modules/mod_txr02
 TX_L = $(TX)/third_party/lxr
 TX_SRC = $(shell find $(TX_L)/Src -name '*.c') $(TX)/core/txr_engine.c $(TX)/core/txr_tables.c $(TX)/core/txr_tables_data.c
 TX_INC = -I$(TX)/port/shim -I$(TX_L)/Inc -I$(TX_L)/Inc/Soundengine -I$(TX)/core
-build/test_txr02: test_txr02.c $(TX_SRC) $(TX)/core/txr_engine.h $(TX)/core/txr_tables.h
+# as on the Tulip: double is float in the engine (port/shim/txr_float.h)
+TX_INC += -include $(TX)/port/shim/txr_float.h -fsingle-precision-constant
+build/test_txr02: test_txr02.c $(TX_SRC) $(TX)/core/txr_engine.h $(TX)/core/txr_tables.h $(TX)/port/shim/txr_float.h
 	@mkdir -p build
 	$(CC) -O2 -g -std=gnu11 -w -fsanitize=address,undefined $(TX_INC) -o $@ test_txr02.c $(TX_SRC) -lz -lm
 
-build/test_txr02_kits: test_txr02_kits.c $(TX_SRC) $(TX)/core/txr_kits.c $(TX)/core/txr_kits.h
+build/test_txr02_kits: test_txr02_kits.c $(TX_SRC) $(TX)/core/txr_kits.c $(TX)/core/txr_kits.h $(TX)/port/shim/txr_float.h
 	@mkdir -p build
 	$(CC) -O2 -g -std=gnu11 -w -fsanitize=address,undefined $(TX_INC) -o $@ test_txr02_kits.c $(TX_SRC) $(TX)/core/txr_kits.c -lz -lm
 
