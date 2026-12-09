@@ -111,6 +111,12 @@ The sound is the LXR-02's own engine code, with these changes for the Tulip:
 * The engine computes in single precision (`float`) where the LXR-02 uses `double`: the
   ESP32-S3 has no double-precision FPU (`port/shim/txr_float.h`). The PC tests give the
   same levels either way.
+* A voice that has finished sounding (its amp envelope ended, and silent for 4 blocks)
+  isn't computed until its next hit; the LXR-02 computes every voice all the time.
+* Divisions in the per-sample paths use the ESP32-S3's reciprocal instruction (as exact as
+  a float holds) instead of a library call.
+* Every 2 seconds the serial log shows the engine's cost: `txr02: engine N% of a core:`
+  with each voice (d1 d2 d3 sn cy hh), the FX and the rest, and how many voices are awake.
 * The delay's memory holds 32-bit floats (the original uses 16-bit half floats).
 * The reverb, the morph between kits and the LXR-02's own preset and sample files are not
   part of this version.
@@ -119,8 +125,8 @@ The sound is the LXR-02's own engine code, with these changes for the Tulip:
 * The outputs are AC-coupled, as on the hardware: a filter at about 3 Hz takes off the
   steady offset the tube drive adds (on the LXR-02 the output stage does this).
 
-The DSP load is shown in the header (**DSP %**). All six voices cost about 2% of real
-time on a PC. The cost on the Tulip hasn't been measured yet.
+The DSP load is shown in the header (**DSP %**), and in more detail on the serial log.
+The cost on the Tulip is still being measured.
 
 ## The code and its licence
 

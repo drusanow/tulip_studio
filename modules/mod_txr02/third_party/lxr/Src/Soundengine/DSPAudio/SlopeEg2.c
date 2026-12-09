@@ -1,3 +1,4 @@
+/* Tulip Studio: divisions in the per-sample paths are TXR_RCP() (port/shim/txr_float.h) */
 /*
  * SlopeEg.c
  *
@@ -50,7 +51,7 @@ void slopeEg2_trigger(SlopeEg2* eg)
 //--------------------------------------------------
 IN_ITCM_RAM double slopeEg2_calcSlopeValue(double val, double slope)
 {
-	return (1.0+slope)*val/(1.0+slope*fabs(val));
+	return (1.0+slope)*val*TXR_RCP(1.0+slope*fabs(val));
 }
 //--------------------------------------------------
 IN_ITCM_RAM double slopeEg2_calc(SlopeEg2* eg)

@@ -30,7 +30,10 @@ idf_component_register(
 # kept as close to the original as they can be.
 # They (and our wrapper, which shares their headers) see double as float: the
 # ESP32-S3 has no double-precision FPU (port/shim/txr_float.h).
-set(TXR_FLOAT -include ${CMAKE_CURRENT_LIST_DIR}/port/shim/txr_float.h -fsingle-precision-constant)
+# and may turn a division by a constant into a multiply, and fuse multiply-adds
+# (not -ffast-math: the LXR checks for NaN and infinity).
+set(TXR_FLOAT -include ${CMAKE_CURRENT_LIST_DIR}/port/shim/txr_float.h -fsingle-precision-constant
+    -fno-math-errno -freciprocal-math -fno-signed-zeros -fno-trapping-math -ffp-contract=fast)
 set_source_files_properties(${LXR_SRCS} PROPERTIES COMPILE_OPTIONS "-w;${TXR_FLOAT}")
 set_source_files_properties("core/txr_engine.c" PROPERTIES COMPILE_OPTIONS "${TXR_FLOAT}")
 target_compile_options(${COMPONENT_LIB} PRIVATE -O2)

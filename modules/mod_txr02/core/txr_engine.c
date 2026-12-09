@@ -147,6 +147,22 @@ static uint16_t txr_lock_dest(uint8_t p)
     return (p && p < 128) ? (uint16_t)(p + 1) : p;
 }
 
+// A voice sleeps (isn't computed) once its amp envelope has ended and its
+// output has been exactly 0 for TXR_SLEEP blocks; a hit wakes it. The LXR
+// computes every voice all the time; asleep, a voice would only make zeros.
+#define TXR_SLEEP 4
+static uint8_t txr_quiet[6];   // blocks of silence, up to TXR_SLEEP
+
+// cycles spent: each voice, the FX and the rest (txr_engine_prof)
+static uint32_t txr_cyc[TXR_PROF_N], txr_cyc_blocks;
+#ifdef ESP_PLATFORM
+#include "esp_cpu.h"
+#include "esp_heap_caps.h"
+static inline uint32_t txr_now(void) { return (uint32_t)esp_cpu_get_cycle_count(); }
+#else
+static inline uint32_t txr_now(void) { return 0; }
+#endif
+
 static void txr_hit(const txr_ev_t *e)
 {
     const uint8_t t = e->a;
@@ -159,6 +175,14 @@ static void txr_hit(const txr_ev_t *e)
 
     // voiceControl_noteOn(): tracks 6 and 7 are the hat, closed and open
     const uint8_t vel = e->b, note = e->c;
+    const uint8_t v = t < 5 ? t : 5;
+    // waking: the drum's volume and drive smoothing didn't run while it slept,
+    // so they start where they'd be by now
+    if (txr_quiet[v] >= TXR_SLEEP && v < 3) {
+        setOnePoleValue(&voiceArray[v].MixerPageFilter[0], voiceArray[v].vol);
+        setOnePoleValue(&voiceArray[v].distortion.DriveParamFilter, voiceArray[v].distortion.shape);
+    }
+    txr_quiet[v] = 0;   // awake
     if (t < 3) Drum_trigger(t, vel, note);
     else if (t < 4) Snare_trigger(vel, note);
     else if (t < 5) Cymbal_trigger(vel, note);
@@ -260,6 +284,7 @@ static int16_t txr_out[OUTPUT_DMA_SIZE * 2], txr_out2[OUTPUT_DMA_SIZE * 2];
 
 static void txr_engine_block(void)
 {
+    const uint32_t txr_c0 = txr_now();
     txr_drain(txr_frames);
 
     modNode_resetTargets();
@@ -292,27 +317,54 @@ static void txr_engine_block(void)
     memset(txr_out2, 0, sizeof txr_out2);
     memset(fx, 0, sizeof fx);
 
-    for (uint8_t v = 0; v < 3; v++) {
-        calcDrumVoiceSyncBlock(v, s, OUTPUT_DMA_SIZE);
-        txr_decimate(v, s);
-        txr_route(v, mixer_audioRouting[v], voiceArray[v].triggeredPanL,
-                  voiceArray[v].triggeredPanR, s, txr_out, txr_out2, fx);
+    static SlopeEg2 *const eg[6] = { &voiceArray[0].oscVolEg, &voiceArray[1].oscVolEg,
+                                      &voiceArray[2].oscVolEg, &snareVoice.oscVolEg,
+                                      &cymbalVoice.oscVolEg, &hatVoice.oscVolEg };
+    uint32_t c = txr_now();
+    txr_cyc[TXR_PROF_REST] += c - txr_c0;
+    for (uint8_t v = 0; v < 6; v++) {
+        const SlopeEg2 *g = eg[v];
+        const bool eg_done = g->state == EG_STOPPED || (g->state == EG_D && g->value <= 0);
+        if (txr_quiet[v] >= TXR_SLEEP && eg_done) continue;
+        float pl, pr;
+        if (v < 3) {
+            calcDrumVoiceSyncBlock(v, s, OUTPUT_DMA_SIZE);
+            pl = voiceArray[v].triggeredPanL; pr = voiceArray[v].triggeredPanR;
+        } else if (v == 3) {
+            Snare_calcSyncBlock(s, OUTPUT_DMA_SIZE);
+            pl = snareVoice.triggeredPanL; pr = snareVoice.triggeredPanR;
+        } else if (v == 4) {
+            Cymbal_calcSyncBlock(s, OUTPUT_DMA_SIZE);
+            pl = cymbalVoice.triggeredPanL; pr = cymbalVoice.triggeredPanR;
+        } else {
+            HiHat_calcSyncBlock(s, OUTPUT_DMA_SIZE);
+            pl = hatVoice.triggeredPanL; pr = hatVoice.triggeredPanR;
+        }
+        bool zero = eg_done;
+        for (int i = 0; zero && i < OUTPUT_DMA_SIZE; i++) zero = s[i] == 0;
+        txr_quiet[v] = zero ? (txr_quiet[v] < TXR_SLEEP ? txr_quiet[v] + 1 : TXR_SLEEP) : 0;
+        if (mixer_decimation_rate[v] * mixer_decimation_rate[6] < 1.f) txr_decimate(v, s);
+        txr_route(v, mixer_audioRouting[v], pl, pr, s, txr_out, txr_out2, fx);
+        const uint32_t c2 = txr_now();
+        txr_cyc[v] += c2 - c;
+        c = c2;
     }
-    Snare_calcSyncBlock(s, OUTPUT_DMA_SIZE);
-    txr_decimate(3, s);
-    txr_route(3, mixer_audioRouting[3], snareVoice.triggeredPanL,
-              snareVoice.triggeredPanR, s, txr_out, txr_out2, fx);
-    Cymbal_calcSyncBlock(s, OUTPUT_DMA_SIZE);
-    txr_decimate(4, s);
-    txr_route(4, mixer_audioRouting[4], cymbalVoice.triggeredPanL,
-              cymbalVoice.triggeredPanR, s, txr_out, txr_out2, fx);
-    HiHat_calcSyncBlock(s, OUTPUT_DMA_SIZE);
-    txr_decimate(5, s);
-    txr_route(5, mixer_audioRouting[5], hatVoice.triggeredPanL,
-              hatVoice.triggeredPanR, s, txr_out, txr_out2, fx);
 
     FxBus_process(fx, &txr_out[0], &txr_out[1], &txr_out2[0], &txr_out2[1],
                   OUTPUT_DMA_SIZE);
+    txr_cyc[TXR_PROF_FX] += txr_now() - c;
+    txr_cyc_blocks++;
+}
+
+bool txr_engine_voice_awake(int v) { return v >= 0 && v < 6 && txr_quiet[v] < TXR_SLEEP; }
+
+uint32_t txr_engine_prof(uint32_t out[TXR_PROF_N])
+{
+    const uint32_t n = txr_cyc_blocks;
+    memcpy(out, txr_cyc, sizeof txr_cyc);
+    memset(txr_cyc, 0, sizeof txr_cyc);
+    txr_cyc_blocks = 0;
+    return n;
 }
 
 // ---- the Studio side -------------------------------------------------------
@@ -396,6 +448,18 @@ int txr_engine_init(void *(*alloc)(size_t))
     txr_q = alloc(TXR_QLEN * sizeof(txr_ev_t));
     if (!tables || !FX_BUFFER || !txr_q) return -1;
     if (txr_tables_unpack(tables)) return -1;
+#ifdef ESP_PLATFORM
+    // the sine is read every sample by most voices: from internal RAM when
+    // there's room (PSRAM misses the cache often), else it stays in PSRAM
+    {
+        extern const int16_t *sine_table;
+        int16_t *fast = heap_caps_malloc(4097 * sizeof(int16_t), MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+        if (fast) {
+            memcpy(fast, sine_table, 4097 * sizeof(int16_t));
+            sine_table = fast;
+        }
+    }
+#endif
     memset(FX_BUFFER, 0, (FX_BUFFER_SIZE + 1) * sizeof(float));
 
     // soundengine_init() and mixer_init()

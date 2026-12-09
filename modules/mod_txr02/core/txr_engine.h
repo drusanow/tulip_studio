@@ -58,3 +58,11 @@ extern const uint8_t *const txr_init_kit;     // TXR_KIT_PARAMS values, set by t
 
 /* Peak level per voice since the last call (0..1), for the UI's meters. */
 void txr_engine_levels(float out[TXR_VOICES]);
+
+/* Profiling: the CPU cycles spent since the last call, per voice (0..5),
+ * the FX bus and the rest (events, LFOs, envelopes); returns the engine
+ * blocks (64 frames) they cover. Not thread safe: a rough figure. On the PC
+ * the cycles are 0. */
+enum { TXR_PROF_FX = 6, TXR_PROF_REST = 7, TXR_PROF_N = 8 };
+uint32_t txr_engine_prof(uint32_t out[TXR_PROF_N]);
+bool txr_engine_voice_awake(int v);   /* computed in the last block (0..5) */

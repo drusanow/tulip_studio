@@ -77,9 +77,12 @@ TX_SRC = $(shell find $(TXM)/third_party/lxr/Src -name '*.c') $(wildcard $(TXM)/
 	$(TXM)/txr_mod.c $(wildcard $(TXM)/ui/*.c)
 TX_INC = -I$(TXM) -I$(TXM)/core -I$(TXM)/ui -I$(TXM)/port/shim -I$(TXM)/third_party/lxr/Inc \
 	-I$(TXM)/third_party/lxr/Inc/Soundengine -I$(ST)/include -I$(CJ) -DTULIP_FS_ROOT=\"files\"
-build/libtxr.a: build/lv_conf.h $(TX_SRC)
+# as on the Tulip, for the engine only (modules/mod_txr02/CMakeLists.txt)
+TX_FLOAT = -include $(TXM)/port/shim/txr_float.h -fsingle-precision-constant
+build/libtxr.a: build/lv_conf.h $(TX_SRC) $(TXM)/port/shim/txr_float.h
 	mkdir -p build/txobj
-	for f in $(TX_SRC); do cc $(BASE) $(TX_INC) -c $$f -o build/txobj/$$(basename $$f).o || exit 1; done
+	for f in $(TX_SRC); do case $$f in */third_party/*|*/core/txr_engine.c) X="$(TX_FLOAT)";; *) X=;; esac; \
+		cc $(BASE) $(TX_INC) $$X -c $$f -o build/txobj/$$(basename $$f).o || exit 1; done
 	ar rcs $@ build/txobj/*.o
 
 build/studio_preview: build/liblvgl.a build/libplaits.a build/libensemble.a build/libtxr.a $(ST_SRC) harness.h ../../tests/build/gamma9001.bin

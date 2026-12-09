@@ -39,3 +39,19 @@
 #define fmod  fmodf
 #define fma   fmaf
 #define round roundf
+
+/* 1/b, for the per-sample paths. A float division is a library call on the
+ * ESP32-S3 (__divsf3); its RECIP0.S estimate and two Newton steps are a few
+ * instructions and as exact as a float holds. */
+#ifdef __XTENSA__
+static inline float TXR_RCP(float b)
+{
+    float x;
+    __asm__("recip0.s %0, %1" : "=f"(x) : "f"(b));
+    x = x * (2.f - b * x);
+    x = x * (2.f - b * x);
+    return x;
+}
+#else
+static inline float TXR_RCP(float b) { return 1.f / b; }
+#endif

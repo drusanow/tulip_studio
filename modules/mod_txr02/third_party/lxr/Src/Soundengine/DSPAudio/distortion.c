@@ -1,3 +1,4 @@
+/* Tulip Studio: divisions in the per-sample paths are TXR_RCP() (port/shim/txr_float.h) */
 /*
  * distortion.c
  *
@@ -26,9 +27,9 @@ IN_ITCM_RAM void calcDistBlock(const Distortion *dist, int16_t* buf, const uint8
 	uint8_t i;
 	for(i=0;i<size;i++)
 	{
-			float x = buf[i]/32767.f;
+			float x = buf[i]*(1.f/32767.f);
 			//const float shape1 = 1+dist->shape;
-			x = (1+dist->shape)*x/(1+dist->shape*fabsf(x));
+			x = (1+dist->shape)*x*TXR_RCP(1+dist->shape*fabsf(x));
 			buf[i] = (x*32767);
 	}
 }
@@ -43,9 +44,9 @@ void calcDistBlockFiltered(Distortion *dist, int16_t* buf, const uint8_t size)
 #else
 			float shape = dist->shape;
 #endif
-			float x = buf[i]/32767.f;
+			float x = buf[i]*(1.f/32767.f);
 			//const float shape1 = 1+dist->shape;
-			x = (1+shape)*x/(1+shape*fabsf(x));
+			x = (1+shape)*x*TXR_RCP(1+shape*fabsf(x));
 			buf[i] = (x*32767);
 	}
 }
@@ -53,5 +54,5 @@ void calcDistBlockFiltered(Distortion *dist, int16_t* buf, const uint8_t size)
 
 float distortion_calcSampleFloat(const Distortion *dist, float x)
 {
-	return (1+dist->shape)*x/(1+dist->shape*fabsf(x));
+	return (1+dist->shape)*x*TXR_RCP(1+dist->shape*fabsf(x));
 }

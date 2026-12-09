@@ -12,6 +12,9 @@
 #include "cJSON.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
+#include "esp_private/esp_clk.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
 #include "mod_txr02.h"
 #include "core/txr_kits.h"
 #include "txr_app.h"
@@ -427,6 +430,32 @@ static void patch_load(const cJSON *o) {
 
 static void *engine_alloc(size_t n) { return heap_caps_calloc(1, n, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT); }
 
+// Every 2 s, the engine's cost on the serial log: as % of one core per
+// voice, the FX and the rest, and which voices were awake. On core 1, at low
+// priority: it still prints when the audio keeps core 0 busy.
+static void prof_task(void *arg) {
+    static const char *const nm[TXR_PROF_N] = {"d1", "d2", "d3", "sn", "cy", "hh", "fx", "rest"};
+    for (;;) {
+        vTaskDelay(pdMS_TO_TICKS(2000));
+        uint32_t c[TXR_PROF_N];
+        const uint32_t blocks = txr_engine_prof(c);
+        if (!blocks) continue;
+        // a block is 64 frames: 64 / 44100 s of one core's cycles
+        const float per = (float)esp_clk_cpu_freq() * 64.f / (float)STUDIO_SR;
+        char line[160];
+        int n = 0;
+        float tot = 0;
+        for (int i = 0; i < TXR_PROF_N; i++) {
+            const float pc = 100.f * (float)c[i] / (float)blocks / per;
+            tot += pc;
+            n += snprintf(line + n, sizeof line - n, " %s %.0f", nm[i], pc);
+        }
+        int awake = 0;
+        for (int v = 0; v < 6; v++) awake += txr_engine_voice_awake(v);
+        ESP_LOGI(TAG, "engine %.0f%% of a core:%s (%d voices awake)", tot, line, awake);
+    }
+}
+
 static void init(void) {
     txr_audio_init();
     txr_pat_t *pats = engine_alloc(TXR_PATTERNS * sizeof(txr_pat_t));
@@ -440,6 +469,7 @@ static void init(void) {
         return;
     }
     txr_proj_init(&g_txr, pats, txr_init_kit);
+    xTaskCreatePinnedToCore(prof_task, "txr_prof", 3072, NULL, 1, NULL, 1);
     settings_load();
     state_load();
     txr_proj_count();
