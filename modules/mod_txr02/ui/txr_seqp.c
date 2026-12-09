@@ -2,8 +2,9 @@
 // steps at a time.
 //
 //   A1  BAR 1 2 3 4   LEN - 16 +   SHUFFLE - 0 +   EUCLID - 4 +   CLEAR
+//                 ==                                    where the pattern plays
 //   [DRUM 1] M S  [][][][] [][][][] [][][][] [][][][]
-//   ... 7 tracks; a bar under each shows where it plays
+//   ... 7 tracks
 //   DRUM 1 STEP 5   VELOCITY  CHANCE  NOTE  FLAM  SHIFT
 //                   LOCK 1  VALUE   LOCK 2  VALUE
 //   A B C D   1 2 3 ... 16                                  the patterns
@@ -42,12 +43,12 @@ static int cell_x(int k) { return CELL_X0 + k * CELL_DX + (k / 4) * 2; }
 enum { F_VEL, F_PROB, F_NOTE, F_FLAM, F_SHIFT, F_L1, F_V1, F_L2, F_V2, F_COUNT };
 
 static struct {
-    lv_obj_t *cell[TXR_TRACKS][16], *mark[TXR_TRACKS], *pad[TXR_TRACKS], *mute[TXR_TRACKS], *solo[TXR_TRACKS];
+    lv_obj_t *cell[TXR_TRACKS][16], *mark, *pad[TXR_TRACKS], *mute[TXR_TRACKS], *solo[TXR_TRACKS];
     lv_obj_t *name, *bar[4], *len, *shuf, *euc, *clear, *steplbl;
     lv_obj_t *bank[TXR_BANKS], *pat[TXR_BANK_PATS], *chain_b, *chain_l, *paste;
     txr_slot_t ed[F_COUNT];
     int bar_shown, bank_shown, sel_t, sel_s;
-    int mark_at[TXR_TRACKS];
+    int mark_at;
     uint32_t swaps_seen;
     int blink, pend_shown, chain_shown;
     bool clear_armed, have_clip;
@@ -489,18 +490,22 @@ void txr_seq_page_tick(uint32_t ms) {
         S.swaps_seen = g_txrs.swaps;
         txr_seq_page_refresh();
     }
-    // where each track plays, when it's in the bar shown
-    for (int t = 0; t < TXR_TRACKS; t++) {
-        const int st = g_txrs.step[t];
-        const int k = st >= 0 && st / 16 == S.bar_shown ? st % 16 : -1;
-        if (k == S.mark_at[t]) continue;
+    // One playhead, above the tracks, for the pattern: it follows the longest
+    // track (the first of them), the one the pattern's length goes by. One
+    // small box moving keeps the redraw per step small.
+    int lt = 0;
+    const txr_pat_t *pp = cur();
+    for (int t = 1; t < TXR_TRACKS; t++) if (pp->len[t] > pp->len[lt]) lt = t;
+    const int st = g_txrs.step[lt];
+    const int k = st >= 0 && st / 16 == S.bar_shown ? st % 16 : -1;
+    if (k != S.mark_at) {
         if (k < 0) {
-            lv_obj_add_flag(S.mark[t], LV_OBJ_FLAG_HIDDEN);
+            lv_obj_add_flag(S.mark, LV_OBJ_FLAG_HIDDEN);
         } else {
-            lv_obj_set_x(S.mark[t], cell_x(k));
-            lv_obj_remove_flag(S.mark[t], LV_OBJ_FLAG_HIDDEN);
+            lv_obj_set_x(S.mark, cell_x(k));
+            lv_obj_remove_flag(S.mark, LV_OBJ_FLAG_HIDDEN);
         }
-        S.mark_at[t] = k;
+        S.mark_at = k;
     }
     // the queued pattern blinks
     const int b = g_txr_next >= 0 && g_txr_next != g_txr.pat ? (int)((ms / 250) & 1) : 0;
@@ -545,10 +550,10 @@ void txr_seq_page_create(lv_obj_t *p) {
             lv_obj_add_flag(c, LV_OBJ_FLAG_CLICKABLE);
             lv_obj_add_event_cb(c, cell_event, LV_EVENT_PRESSED, (void *)(intptr_t)(t << 4 | k));
         }
-        S.mark[t] = sw_box(p, cell_x(0), y + CELL_H + 1, CELL_W, 3, SW_TEXT, 0);
-        lv_obj_add_flag(S.mark[t], LV_OBJ_FLAG_HIDDEN);
-        S.mark_at[t] = -1;
     }
+    S.mark = sw_box(p, cell_x(0), LANE_Y0 - 8, CELL_W, 4, SW_TEXT, 0);
+    lv_obj_add_flag(S.mark, LV_OBJ_FLAG_HIDDEN);
+    S.mark_at = -1;
 
     S.steplbl = sw_label(p, "", SW_F_LABEL, SW_TEXT, 8, ED_Y + 18, 160, false);
     for (int f = 0; f < F_COUNT; f++) {

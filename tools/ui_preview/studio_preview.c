@@ -569,7 +569,7 @@ int main(void) {
         g_txr_reload++;
     }
     hx_pump(60);
-    hx_tap(410 + 96 + 45, 28);                // SEQ
+    hx_tap(410 + 2 * 88 + 41, 28);            // SEQ
     hx_tap(172 + 12 * 52 + 6 + 20, 64 + 58 + 3 * 40 + 17);   // the snare's step 13: picked
     g_txrs.playing = true;
     g_txrs.chain_pos = 1;
