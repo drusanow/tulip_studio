@@ -7,12 +7,21 @@
 #include <string.h>
 
 #ifdef ESP_PLATFORM
+#include <stdlib.h>
 #include "rom/miniz.h"
+/* Not tinfl_decompress_mem_to_mem(): it keeps its ~11 KB decompressor on the
+ * stack, more than the 8 KB main task an app starts on has. */
 static int txr_inflate(const txr_packed_t *p, uint8_t *dst)
 {
-    size_t n = tinfl_decompress_mem_to_mem(dst, p->len, p->z, p->zlen,
-                                           TINFL_FLAG_PARSE_ZLIB_HEADER);
-    return n == p->len ? 0 : -1;
+    tinfl_decompressor *d = malloc(sizeof *d);
+    if (!d) return -1;
+    tinfl_init(d);
+    size_t in = p->zlen, out = p->len;
+    tinfl_status st = tinfl_decompress(d, p->z, &in, dst, dst, &out,
+                                       TINFL_FLAG_PARSE_ZLIB_HEADER |
+                                       TINFL_FLAG_USING_NON_WRAPPING_OUTPUT_BUF);
+    free(d);
+    return st == TINFL_STATUS_DONE && out == p->len ? 0 : -1;
 }
 #else
 #include <zlib.h>
