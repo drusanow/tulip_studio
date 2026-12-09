@@ -16,7 +16,7 @@ SRC = $(ENGINE)/seq_engine.c $(ENGINE)/seq_model.c $(ENGINE)/seq_clock.c $(HAL)/
       $(STUDIO)/src/tclock.c $(STUDIO)/src/midi_parse.c
 HDR = $(wildcard $(ENGINE)/*.h)
 
-all: build/test_engine build/test_midi_touch build/test_launcher build/test_studio build/test_gx build/gx_tool build/test_sloe build/test_wavetron build/test_d9 build/test_s101 build/test_juno build/test_dx7 build/test_euclid build/test_plaits build/test_ensemble build/test_txr02 build/gamma9001.bin build/sim
+all: build/test_engine build/test_midi_touch build/test_launcher build/test_studio build/test_gx build/gx_tool build/test_sloe build/test_wavetron build/test_d9 build/test_s101 build/test_juno build/test_dx7 build/test_euclid build/test_plaits build/test_ensemble build/test_txr02 build/test_txr02_seq build/gamma9001.bin build/sim
 
 build/test_engine: test_engine.c $(SRC) $(HDR) $(ENGINE)/seq_json.c
 	@mkdir -p build
@@ -122,6 +122,10 @@ build/test_txr02: test_txr02.c $(TX_SRC) $(TX)/core/txr_engine.h $(TX)/core/txr_
 	@mkdir -p build
 	$(CC) -O2 -g -std=gnu11 -w -fsanitize=address,undefined $(TX_INC) -o $@ test_txr02.c $(TX_SRC) -lz -lm
 
+build/test_txr02_seq: test_txr02_seq.c $(TX)/core/txr_seq.c $(TX)/core/txr_seq.h
+	@mkdir -p build
+	$(CC) $(CFLAGS) -I$(TX)/core -o $@ test_txr02_seq.c $(TX)/core/txr_seq.c
+
 test: all
 	./build/test_engine
 	./build/test_midi_touch
@@ -138,6 +142,7 @@ test: all
 	./build/test_plaits
 	./build/test_ensemble
 	./build/test_txr02
+	./build/test_txr02_seq
 	python3 gx_parity.py
 	python3 py_parity.py
 
