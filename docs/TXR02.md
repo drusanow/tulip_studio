@@ -21,8 +21,8 @@ has the DACs).
 | ![seq](img/txr02_1_seq.png) | ![sound](img/txr02_2_sound.png) |
 | **SOUND: the snare's LFO** | **SOUND: FX** |
 | ![lfo](img/txr02_3_snare_lfo.png) | ![fx](img/txr02_4_fx.png) |
-| **PROJECT** | |
-| ![project](img/txr02_5_project.png) | |
+| **KIT** | **PROJECT** |
+| ![kit](img/txr02_6_kit.png) | ![project](img/txr02_5_project.png) |
 
 *(Rendered from the real UI code by `tools/ui_preview`.)*
 
@@ -46,7 +46,8 @@ stereo pair, a side of one, or the **FX** bus. The FX bus has one effect at a ti
 
 | Page | What's on it |
 |---|---|
-| **SOUND** | Pick a voice (DRUM 1-3, SNARE, CYMBAL, HIHAT, or FX), then one of its pages: **OSC**, **AMP**, **MOD** (pitch envelope and velocity), **FM**, **TRANS** (the click sample), **FILTER**, **LFO**, **MIX**. Every setting is a slider: drag left or right. The pads at the bottom play the tracks. **RENAME** names the kit, **INIT KIT** (tap twice) starts again from the LXR-02's init kit |
+| **SOUND** | Pick a voice (DRUM 1-3, SNARE, CYMBAL, HIHAT, or FX), then one of its pages: **OSC**, **AMP**, **MOD** (pitch envelope and velocity), **FM**, **TRANS** (the click sample), **FILTER**, **LFO**, **MIX**. Every setting is a slider: drag left or right. The pads at the bottom play the tracks. **RENAME** names the kit, **INIT KIT** (tap twice) starts again from the LXR-02's init kit. More kits, and saving your own: the KIT page |
+| **KIT** | **FACTORY KITS**: 13 kits made for TXR 02 (Init, Deep, Punch, Dusty, Metal, Grit, Space, Minimal, Breaks, Tom Tom, Ring, Soft, Squash). Tap one and it plays at once; the patterns stay. **UNDO** brings back the kit you had before. **YOUR KITS**: **SAVE AS...** keeps the kit as it is now under a name, **SAVE** writes over the one picked, **DELETE** (tap twice) removes it. The pads play the tracks |
 | **SEQ** | The 7 tracks, 16 steps of the bar shown (**BAR 1-4**: a pattern is up to 64 steps). Tap an empty step to set it; tap a set step to pick it, and again to clear it. The picked step's **VELOCITY**, **CHANCE** (the probability it plays), **NOTE**, **FLAM** (x2 to x8), **SHIFT** (off the grid, early or late) and two **LOCKs** (any of the track's sound settings, for that step alone) are the sliders below. Above: the picked track's **LEN** (each track has its own length), the pattern's **SHUFFLE**, **EUCLID** (spreads that many hits evenly over the track), **CLEAR** (tap twice). The track name plays it; **M** mutes, **S** solos |
 | **PROJECT** | Projects (load, save, save as, delete, new), the clock (Studio's INT or MIDI), MIDI clock out, the CV clock, and the MIDI channel for notes in |
 
@@ -62,6 +63,16 @@ in grey is empty.
   **CLR** empties it. With **CHAIN** on, the chain plays in turn and loops; the one
   playing is shown in [brackets].
 * **COPY** / **PASTE** copy a whole pattern to another.
+
+### Kits
+
+A kit is the sound alone: every setting of the six voices and the FX. Your kits are kept
+in `/files/txr02/kits/<name>.kit` (up to 24). A project keeps its own kit too, so a
+project sounds the same when it's loaded whatever kit you had.
+
+Some factory kits use the FX bus: **Grit** sends every voice through the drive, **Space**
+echoes the snare, DRUM 3 and the hats, **Ring** ring-modulates the toms and cymbal and
+**Squash** compresses the lot. Their voices' **Output** (the MIX page) is set to **FX**.
 
 ### Projects
 
@@ -100,7 +111,10 @@ The sound is the LXR-02's own engine code, with these changes for the Tulip:
 * The delay's memory holds 32-bit floats (the original uses 16-bit half floats).
 * The reverb, the morph between kits and the LXR-02's own preset and sample files are not
   part of this version.
-* Only the init kit is built in. There are no factory kits in the open-source code.
+* The open-source code has only the init kit. TXR 02's factory kits are its own, made as
+  changes to the init kit (`core/txr_kits.c`); they are not the LXR-02's presets.
+* The outputs are AC-coupled, as on the hardware: a filter at about 3 Hz takes off the
+  steady offset the tube drive adds (on the LXR-02 the output stage does this).
 
 The DSP load is shown in the header (**DSP %**). All six voices cost about 2% of real
 time on a PC. The cost on the Tulip hasn't been measured yet.
@@ -116,8 +130,9 @@ time on a PC. The cost on the Tulip hasn't been measured yet.
   source file names one of them as `4102__patchen__atik-2-10-stereoatik`, a sound from
   Freesound.
 * `modules/mod_txr02/core/`: the engine's wrapper, the sequencer (a port of the
-  LXR-02's), the project files and the SOUND page's parameter list. Pure C, tested on the
-  PC (`tests/test_txr02.c`, `tests/test_txr02_seq.c`). The tables are packed with
+  LXR-02's), the project and kit files, the factory kits and the SOUND page's parameter
+  list. Pure C, tested on the PC (`tests/test_txr02.c`, `tests/test_txr02_kits.c`,
+  `tests/test_txr02_seq.c`). The tables are packed with
   `tools/make_txr_tables.py`.
 * `modules/mod_txr02/port/shim/`: small stand-ins for the STM32 headers the engine
   includes.

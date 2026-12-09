@@ -13,6 +13,7 @@
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "mod_txr02.h"
+#include "core/txr_kits.h"
 #include "txr_app.h"
 #include "ui/txr_ui.h"
 
@@ -186,30 +187,38 @@ static void state_load(void) {
 static char s_names[TXR_MAX_PROJECTS][TXR_NAME + 1];
 static int s_nnames;
 
-static bool proj_dir(char *out, int len) {
+static bool sub_dir(char *out, int len, const char *sub) {
     char d[96];
-    if (!txr_path(d, sizeof d, "projects")) return false;
+    if (!txr_path(d, sizeof d, sub)) return false;
     mkdir(d, 0777);
     snprintf(out, len, "%s", d);
     return true;
 }
 
+static bool proj_dir(char *out, int len) { return sub_dir(out, len, "projects"); }
+
 static int name_cmp(const void *a, const void *b) { return strcasecmp(a, b); }
 
-int txr_proj_count(void) {
+// the names of the files in /files/txr02/<sub> that end in ext (4 chars), sorted
+static int list_dir(const char *sub, const char *ext, char (*names)[TXR_NAME + 1], int max) {
     char d[96];
-    s_nnames = 0;
-    if (!proj_dir(d, sizeof d)) return 0;
+    int n = 0;
+    if (!sub_dir(d, sizeof d, sub)) return 0;
     DIR *dir = opendir(d);
     if (!dir) return 0;
     struct dirent *e;
-    while ((e = readdir(dir)) && s_nnames < TXR_MAX_PROJECTS) {
+    while ((e = readdir(dir)) && n < max) {
         size_t l = strlen(e->d_name);
-        if (l < 5 || l - 4 > TXR_NAME || strcmp(e->d_name + l - 4, ".txr")) continue;
-        snprintf(s_names[s_nnames++], TXR_NAME + 1, "%.*s", (int)(l - 4), e->d_name);
+        if (l < 5 || l - 4 > TXR_NAME || strcmp(e->d_name + l - 4, ext)) continue;
+        snprintf(names[n++], TXR_NAME + 1, "%.*s", (int)(l - 4), e->d_name);
     }
     closedir(dir);
-    qsort(s_names, s_nnames, sizeof s_names[0], name_cmp);
+    qsort(names, n, sizeof names[0], name_cmp);
+    return n;
+}
+
+int txr_proj_count(void) {
+    s_nnames = list_dir("projects", ".txr", s_names, TXR_MAX_PROJECTS);
     return s_nnames;
 }
 
@@ -232,7 +241,7 @@ static void clean_name(char *out, const char *in) {
         out[k++] = ch;
     }
     out[k] = 0;
-    if (!k) strcpy(out, "Project");
+    if (!k) strcpy(out, "Untitled");
 }
 
 static bool proj_path(char *out, int len, const char *name) {
@@ -291,6 +300,74 @@ void txr_proj_new(void) {
     g_txr_proj_cur[0] = 0;
     g_txr_reload++;
     txr_changed();
+}
+
+// --- your kits ---------------------------------------------------------------------------
+
+static char s_kits[TXR_MAX_KITS][TXR_NAME + 1];
+static int s_nkits;
+
+int txr_ukit_count(void) {
+    s_nkits = list_dir("kits", ".kit", s_kits, TXR_MAX_KITS);
+    return s_nkits;
+}
+
+const char *txr_ukit_name(int i) { return i >= 0 && i < s_nkits ? s_kits[i] : "?"; }
+
+int txr_ukit_find(const char *name) {
+    for (int i = 0; i < s_nkits; i++)
+        if (!strcmp(s_kits[i], name)) return i;
+    return -1;
+}
+
+static bool kit_path(char *out, int len, const char *name) {
+    char d[96];
+    if (!sub_dir(d, sizeof d, "kits")) return false;
+    snprintf(out, len, "%s/%s.kit", d, name);
+    return true;
+}
+
+void txr_kit_use(const uint8_t *kit, const char *name) {
+    memcpy(g_txr.kit, kit, TXR_KIT_PARAMS);   // single bytes: the player only reads them for locks
+    snprintf(g_txr.kit_name, sizeof g_txr.kit_name, "%s", name);
+    txr_send_kit();
+    txr_changed();
+}
+
+bool txr_ukit_save(const char *name) {
+    char nm[TXR_NAME + 1], path[136];
+    uint8_t buf[TXR_KIT_FILE_MAX];
+    clean_name(nm, name);
+    if (!kit_path(path, sizeof path, nm)) return false;
+    if (txr_ukit_find(nm) < 0 && s_nkits >= TXR_MAX_KITS) return false;
+    size_t n = txr_kit_pack(g_txr.kit, nm, buf, sizeof buf);
+    bool ok = n && write_file(path, buf, n);
+    if (ok) {
+        snprintf(g_txr.kit_name, sizeof g_txr.kit_name, "%s", nm);
+        txr_changed();
+    }
+    txr_ukit_count();
+    return ok;
+}
+
+bool txr_ukit_load(int i) {
+    char path[136], nm[TXR_NAME + 1];
+    uint8_t kit[TXR_KIT_PARAMS];
+    size_t n;
+    if (i < 0 || i >= s_nkits || !kit_path(path, sizeof path, s_kits[i])) return false;
+    uint8_t *b = read_file(path, &n);
+    bool ok = b && txr_kit_unpack(b, n, txr_init_kit, kit, nm, sizeof nm);
+    free(b);
+    if (ok) txr_kit_use(kit, s_kits[i]);   // the file's name, as the list shows it
+    return ok;
+}
+
+bool txr_ukit_delete(int i) {
+    char path[136];
+    if (i < 0 || i >= s_nkits || !kit_path(path, sizeof path, s_kits[i])) return false;
+    bool ok = remove(path) == 0;
+    txr_ukit_count();
+    return ok;
 }
 
 // --- Studio patches: the project as hex, plus the MIDI channel ---------------------------
@@ -366,6 +443,7 @@ static void init(void) {
     settings_load();
     state_load();
     txr_proj_count();
+    txr_ukit_count();
 }
 
 static void ui_poll(bool visible) {

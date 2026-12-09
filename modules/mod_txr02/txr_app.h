@@ -71,6 +71,16 @@ bool txr_proj_delete(int i);
 void txr_proj_new(void);               // a blank project, the init kit
 extern char g_txr_proj_cur[TXR_NAME + 1];   // the one loaded / saved last
 
+// --- your kits: /files/txr02/kits/<name>.kit (the factory ones are core/txr_kits.c)
+#define TXR_MAX_KITS 24
+int txr_ukit_count(void);              // (re)reads the folder
+const char *txr_ukit_name(int i);
+int txr_ukit_find(const char *name);
+bool txr_ukit_save(const char *name);  // the kit as it is now; new, or over the one with that name
+bool txr_ukit_load(int i);
+bool txr_ukit_delete(int i);
+void txr_kit_use(const uint8_t *kit, const char *name);   // the kit playing becomes this one
+
 #ifdef __cplusplus
 }
 #endif

@@ -1,9 +1,10 @@
 // txr_ui_int.h - shared by TXR 02's UI pages.
 //
-// Three pages under one header (studio/widgets.h look):
+// Four pages under one header (studio/widgets.h look):
 //
 //   SOUND    a voice (DRUM 1-3, SNARE, CYMBAL, HIHAT) or the FX, one of its
 //            pages (OSC AMP MOD FM TRANS FILTER LFO MIX) as sliders, the pads
+//   KIT      the factory kits, your own (save, delete), the pads
 //   SEQ      7 tracks x 16 steps of the bar shown (4 bars), the step's
 //            settings and locks, the track's length and Euclid; at the bottom
 //            the banks A-D x 16 patterns and the chain
@@ -25,11 +26,14 @@
 #define PAGE_Y   (STUDIO_HDR_LINE_Y + 8)
 #define PAGE_H   (600 - PAGE_Y)
 
-enum { PG_SOUND, PG_SEQ, PG_PROJ, PG_COUNT };
+enum { PG_SOUND, PG_KIT, PG_SEQ, PG_PROJ, PG_COUNT };
 
 void txr_snd_page_create(lv_obj_t *p);
 void txr_snd_page_refresh(void);
 void txr_snd_page_tick(uint32_t ms);
+void txr_kit_page_create(lv_obj_t *p);
+void txr_kit_page_refresh(void);
+void txr_kit_page_tick(uint32_t ms);
 void txr_seq_page_create(lv_obj_t *p);
 void txr_seq_page_refresh(void);
 void txr_seq_page_tick(uint32_t ms);

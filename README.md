@@ -121,7 +121,7 @@ tried on a Tulip).
     LXR-02's oscillators, FM, click samples, filters, LFOs and FX bus.
   * Its sequencer: 64 patterns of up to 64 steps, velocity, chance, flam, shift and two
     parameter locks per step, a length per track, shuffle, Euclid, and a pattern chain.
-  * Projects, Studio patches, MIDI notes in.
+  * 13 factory kits and your own; projects, Studio patches, MIDI notes in.
 * **[`docs/templates/mod_example`](docs/templates/mod_example)**: the smallest complete
   app, as a template.
 

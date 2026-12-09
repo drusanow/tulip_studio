@@ -3,7 +3,7 @@
 //   [DRUM 1][DRUM 2][DRUM 3][SNARE][CYMBAL][HIHAT][FX]       the voice
 //   [OSC][AMP][MOD][FM][TRANS][FILTER][LFO][MIX]            its page
 //   eight sliders, two columns
-//   KIT <name>   RENAME   INIT KIT
+//   KIT <name>   RENAME   INIT KIT   (more kits: the KIT page)
 //   [pads: the 7 tracks]                    tap to play (and pick the voice)
 //
 // The pages and what's on them follow the LXR-02's menu; the snare has no FM
@@ -162,7 +162,7 @@ void txr_snd_page_create(lv_obj_t *p) {
     lv_label_set_long_mode(S.kit, LV_LABEL_LONG_CLIP);
     sw_btn(p, "RENAME", 360, ky, 110, 40, ACC, rename_cb, NULL, NULL);
     S.init = sw_btn(p, "INIT KIT", 476, ky, 120, 40, SW_RED, init_cb, NULL, NULL);
-    sw_label(p, "a kit is saved with the project (PROJECT page)", SW_F_SMALL, C_DIM, 612, ky + 14, 0, false);
+    sw_label(p, "KIT page: the factory kits, and saving your own", SW_F_SMALL, C_DIM, 612, ky + 14, 0, false);
     for (int t = 0; t < TXR_TRACKS; t++)
         S.pad[t] = sw_btn(p, txr_track_names[t], 8 + t * 144, PAD_Y, 138, 84, ACC, pad_cb, (void *)(intptr_t)t,
                           NULL);

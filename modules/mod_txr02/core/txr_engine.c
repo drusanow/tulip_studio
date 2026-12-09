@@ -319,6 +319,8 @@ static void txr_engine_block(void)
 
 static int txr_pos = OUTPUT_DMA_SIZE;   // frames of the current block used
 
+static float txr_dc[4];   // the DC blocker: last in and out, left and right
+
 void txr_engine_render(float *l, float *r, int n)
 {
     if (!txr_ready) return;
@@ -331,10 +333,19 @@ void txr_engine_render(float *l, float *r, int n)
         int m = OUTPUT_DMA_SIZE - txr_pos;
         if (m > n) m = n;
         const int16_t *a = &txr_out[2 * txr_pos], *b = &txr_out2[2 * txr_pos];
+        // the LXR's outputs are AC-coupled: the same here (about 3 Hz), so
+        // the tube drive's offset doesn't stay on the mix
+        float xl = txr_dc[0], yl = txr_dc[1], xr = txr_dc[2], yr = txr_dc[3];
         for (int i = 0; i < m; i++) {
-            l[i] += (a[2 * i] + b[2 * i]) * k;
-            r[i] += (a[2 * i + 1] + b[2 * i + 1]) * k;
+            const float il = (a[2 * i] + b[2 * i]) * k, ir = (a[2 * i + 1] + b[2 * i + 1]) * k;
+            yl = il - xl + 0.9996f * yl;
+            yr = ir - xr + 0.9996f * yr;
+            xl = il;
+            xr = ir;
+            l[i] += yl;
+            r[i] += yr;
         }
+        txr_dc[0] = xl; txr_dc[1] = yl; txr_dc[2] = xr; txr_dc[3] = yr;
         l += m;
         r += m;
         n -= m;

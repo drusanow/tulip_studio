@@ -12,6 +12,7 @@
   * SOUND: every setting of every voice, page by page as on the LXR-02, as sliders.
   * SEQ: 64 patterns (A-D x 16) of up to 64 steps; per step velocity, chance, note, flam,
     shift and two parameter locks; a length per track, shuffle, Euclid; a pattern chain.
+  * KIT: 13 factory kits made for TXR 02, and your own kits in `/files/txr02/kits`.
   * PROJECT: projects in `/files/txr02/projects`, the setup, MIDI notes in.
   * A `studio.bin` with TXR 02 in it is covered by the GPL-3.0 as a whole.
 * **PLAITS** ([docs](PLAITS.md)): Mutable Instruments' Plaits macro oscillator, laid out

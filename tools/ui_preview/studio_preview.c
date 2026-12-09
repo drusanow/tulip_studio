@@ -592,10 +592,16 @@ int main(void) {
     hx_tap(8 + 6 * 144 + 60, 64 + 24);        // FX
     hx_pump(100);
     hx_save("txr02_4_fx");
-    hx_tap(410 + 2 * 96 + 45, 28);            // PROJECT
+    hx_tap(410 + 88 + 41, 28);                // KIT: a kit of your own, then a factory one
+    txr_ukit_save("Warehouse");
+    txr_ukit_save("Night Bus");
+    hx_tap(12 + 162 + 78, 64 + 40 + 20);      // Deep
+    hx_pump(100);
+    hx_save("txr02_6_kit");
+    hx_tap(410 + 3 * 88 + 41, 28);            // PROJECT
     hx_pump(100);
     hx_save("txr02_5_project");
-    hx_tap(410 + 96 + 45, 28);                // back to SEQ
+    hx_tap(410 + 2 * 88 + 41, 28);            // back to SEQ
 
     // a Studio patch: SAVE AS... with its keyboard, then it's in the list
     studio_show_home();

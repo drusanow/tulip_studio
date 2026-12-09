@@ -54,6 +54,7 @@ void txr_slot_show(txr_slot_t *k, const char *name) {
 static void refresh_page(int i) {
     switch (i) {
     case PG_SOUND: txr_snd_page_refresh(); break;
+    case PG_KIT: txr_kit_page_refresh(); break;
     case PG_SEQ: txr_seq_page_refresh(); break;
     case PG_PROJ: txr_prj_page_refresh(); break;
     }
@@ -87,10 +88,10 @@ static void header(lv_obj_t *s) {
     sw_btn_repeat(sw_btn(s, "-", 238, y, 40, h, ACC, bpm_cb, (void *)0, SW_F_MID));
     U.bpm = sw_label(s, "", SW_F_LABEL, SW_TEXT, 280, 20, 76, true);
     sw_btn_repeat(sw_btn(s, "+", 358, y, 40, h, ACC, bpm_cb, (void *)1, SW_F_MID));
-    static const char *const names[PG_COUNT] = {"SOUND", "SEQ", "PROJECT"};
+    static const char *const names[PG_COUNT] = {"SOUND", "KIT", "SEQ", "PROJECT"};
     for (int i = 0; i < PG_COUNT; i++)
-        U.tabs[i] = sw_btn(s, names[i], 410 + i * 96, y, 90, h, ACC, tab_cb, (void *)(intptr_t)i, NULL);
-    U.info = sw_label(s, "", SW_F_SMALL, C_DIM, 704, 22, STUDIO_SQ_X - 704 - 6, false);
+        U.tabs[i] = sw_btn(s, names[i], 410 + i * 88, y, 82, h, ACC, tab_cb, (void *)(intptr_t)i, NULL);
+    U.info = sw_label(s, "", SW_F_SMALL, C_DIM, 764, 22, STUDIO_SQ_X - 764 - 6, false);
     lv_label_set_long_mode(U.info, LV_LABEL_LONG_CLIP);
     studio_chrome(s);
     sw_line(s, 0, STUDIO_HDR_LINE_Y, 1024, 1);
@@ -99,7 +100,8 @@ static void header(lv_obj_t *s) {
 void txr_ui_create(lv_obj_t *scr) {
     lv_obj_set_style_bg_color(scr, sw_c(SW_BG), 0);
     header(scr);
-    void (*make[PG_COUNT])(lv_obj_t *) = {txr_snd_page_create, txr_seq_page_create, txr_prj_page_create};
+    void (*make[PG_COUNT])(lv_obj_t *) = {txr_snd_page_create, txr_kit_page_create, txr_seq_page_create,
+                                           txr_prj_page_create};
     for (int i = 0; i < PG_COUNT; i++) {
         lv_obj_t *g = U.pages[i] = sw_box(scr, 0, PAGE_Y, 1024, PAGE_H, SW_BG, 0);
         lv_obj_add_flag(g, LV_OBJ_FLAG_CLICKABLE);
@@ -159,4 +161,5 @@ void txr_ui_poll(bool visible) {
     }
     if (U.page == PG_SEQ) txr_seq_page_tick(ms);
     if (U.page == PG_SOUND) txr_snd_page_tick(ms);
+    if (U.page == PG_KIT) txr_kit_page_tick(ms);
 }
