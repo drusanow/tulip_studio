@@ -106,14 +106,19 @@ static void fac_cb(void *ud) {
 static void user_cb(void *ud) {
     const int i = (int)(intptr_t)ud;
     char t[64];
+    uint8_t was[TXR_KIT_PARAMS];
+    char was_name[TXR_NAME + 1];
     disarm();
-    keep_prev();
+    memcpy(was, g_txr.kit, sizeof was);
+    snprintf(was_name, sizeof was_name, "%s", g_txr.kit_name);
     K.sel = i;
     if (txr_ukit_load(i)) {
+        memcpy(K.prev, was, sizeof was);   // UNDO: the kit before this one
+        snprintf(K.prev_name, sizeof K.prev_name, "%s", was_name);
+        K.has_prev = true;
         say("");
         if (!g_txrs.playing) txr_trigger(g_txr_track, 100);
     } else {
-        K.has_prev = false;
         snprintf(t, sizeof t, "couldn't read %s", txr_ukit_name(i));
         say(t);
     }
