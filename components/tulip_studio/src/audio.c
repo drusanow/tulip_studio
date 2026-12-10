@@ -15,10 +15,10 @@
 // wake-up is filtered out, and any rate difference between the I2S clock
 // and the 1 MHz timer is tracked (it settles to a few us).
 //
-// Two cores: a worker on core 0 (above the UI) renders about half the apps
+// Two cores: a worker on core 0 (above the UI) renders some of the apps
 // each block - the costliest first, each to whichever core has less so
-// far, by what each app's render took last time - while this task renders
-// the rest. Then this task mixes them all. An app is only ever rendered by
+// far, by what each app's render took last time, core 0 counting the UI's
+// share - while this task renders the rest. Then this task mixes them all. An app is only ever rendered by
 // one task at a time, and the two meet once per block.
 #include <math.h>
 #include <string.h>
@@ -72,9 +72,14 @@ static void worker_task(void *arg) {
 }
 
 // split this block's apps between the cores: costliest first, each to the
-// core with less so far (core 1 also mixes: it starts a little behind)
+// core with less so far. Core 1 also mixes, so it starts a little behind;
+// core 0 has the UI (LVGL, touch), so it starts further behind still. One app
+// alone, or a few light ones, stay on core 1 and leave core 0 to the UI; core 0
+// takes an app once core 1 has more than about 150 us of the 1088 us block.
+#define SPLIT_MIX_US  60.0f
+#define SPLIT_UI_US  150.0f
 static int split(void) {
-    float c0 = 0, c1 = 60.0f;
+    float c0 = SPLIT_UI_US, c1 = SPLIT_MIX_US;
     bool done[STUDIO_MAX_MODULES] = {0};
     int n0 = 0;
     for (;;) {

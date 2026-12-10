@@ -178,7 +178,7 @@ tmod_t mod_example = {
 | `init` | on its own: boot, before any task; in the Studio: the UI task, the first time the app is added | once |
 | `rt_init`, `sink.*`, `rt_next_due`, `rt_advance`, `rt_cmd`, `rt_poll` | rt task, core 1, priority 23 | after `init`, while the app has started |
 | `rt_enable(on)` | rt task | added to / taken out of the Studio (a sequencer drops its gates, a synth lets go of its notes) |
-| `render` | audio task, core 1 | every 48 frames (1.09 ms) while ON |
+| `render` | audio task, core 1 (or the audio worker on core 0, when several apps keep core 1 busy) | every 48 frames (1.09 ms) while ON |
 | `note` | rt or MIDI task | a routed note, while ON |
 | `midi` | MIDI task | MIDI IN channel messages, while ON |
 | `ui_create`, `ui_poll`, `ui_show`, `busy`, `patch_*`, `midi_desc` | UI task, core 0 (LVGL) | after `init` |

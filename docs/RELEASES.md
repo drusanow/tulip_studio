@@ -38,6 +38,9 @@
 
 ### Changes
 
+* **Audio on two cores:** an app playing on its own (or a few light ones) now renders on
+  core 1, the audio core, instead of on core 0 beside the screen and touch. Core 0 takes
+  an app only once core 1 is busy. A heavy app alone, like TXR 02, no longer slows the UI.
 * **STUDIO SETUP:** the Studio opens on a page with every app, where you ADD the ones
   you want. The Studio page then shows only those, and **+ ADD / REMOVE APPS** goes back
   to add more or take some out (it asks first). ON / OFF on the home page is gone.

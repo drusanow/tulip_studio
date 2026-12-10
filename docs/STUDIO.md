@@ -226,6 +226,9 @@ of the I2C bus. Touch is read only in gaps longer than a worst-case touch read.
 worker on core 0, which runs above the UI:
 * the costliest app goes first, and each app goes to whichever core has less so far,
   going by what its sound took last time;
+* core 0 counts the UI's share (150 us of each 1088 us block) before any app, so one
+  app on its own, or a few light ones, all play on core 1 and leave core 0 to the
+  screen and touch; core 0 takes an app once core 1 would be busier than that;
 * the audio task then mixes them all.
 
 So four or more apps can play at once. The UI gets a little less time when the sound is
