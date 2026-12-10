@@ -62,7 +62,7 @@ void txr_audio_render(float *l, float *r, const studio_block_t *b) {
 
     // the UI's and MIDI's work: a kit load goes over a few blocks
     cmd_t c;
-    for (int k = 0; k < 96 && xQueueReceive(s_cmdq, &c, 0) == pdTRUE; k++) {
+    for (int k = 0; k < 96 && s_cmdq && xQueueReceive(s_cmdq, &c, 0) == pdTRUE; k++) {
         if (c.type == CMD_PARAM) {
             txr_engine_param(c.a, c.b);
         } else {

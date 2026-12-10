@@ -75,7 +75,7 @@ static void render(float *l, float *r, const studio_block_t *b) {
         taskEXIT_CRITICAL(&s_mux);
     }
     tnote_t n;
-    while (xQueueReceive(s_q, &n, 0) == pdTRUE) {
+    while (s_q && xQueueReceive(s_q, &n, 0) == pdTRUE) {
         if (n.type == TN_ON)
             sl_note_on(&s_eng, n.src, n.key, n.cents / 100.0f, n.vel / 127.0f, n.glide_us);
         else if (n.type == TN_OFF)

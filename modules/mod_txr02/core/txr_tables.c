@@ -8,7 +8,7 @@
 
 #ifdef ESP_PLATFORM
 #include <stdlib.h>
-#include "rom/miniz.h"
+#include "miniz.h"
 /* Not tinfl_decompress_mem_to_mem(): it keeps its ~11 KB decompressor on the
  * stack, more than the 8 KB main task an app starts on has. */
 static int txr_inflate(const txr_packed_t *p, uint8_t *dst)

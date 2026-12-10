@@ -7,6 +7,7 @@
 // task takes it at the top of its next block. A table that leaves RAM is
 // only freed once the audio task has moved past every block that could
 // still be reading it.
+#include "esp_attr.h"  // EXT_RAM_BSS_ATTR: big buffers in PSRAM, not internal RAM
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -30,7 +31,7 @@ static const char *TAG = "wavetron";
 #endif
 
 wt_patch_t g_wt;
-wt_catalog_t g_cat;
+EXT_RAM_BSS_ATTR wt_catalog_t g_cat;
 int g_ia, g_ib = 1;
 char g_patch_name[WT_PATCH_NAME_MAX + 1];
 cJSON *g_lib;
@@ -264,7 +265,7 @@ static void load_state(void) {
     cJSON *lib = NULL;
     FILE *f = fopen(path, "rb");
     if (f) {
-        static char buf[8192];
+        static EXT_RAM_BSS_ATTR char buf[8192];
         size_t n = fread(buf, 1, sizeof buf - 1, f);
         fclose(f);
         buf[n] = 0;
@@ -428,7 +429,7 @@ static void render(float *l, float *r, const studio_block_t *b) {
     }
     s_eng.bpm = studio_bpm_x100() / 100.0f;
     tnote_t n;
-    while (xQueueReceive(s_q, &n, 0) == pdTRUE) {
+    while (s_q && xQueueReceive(s_q, &n, 0) == pdTRUE) {
         switch (n.type) {
         case TN_ON: wt_note_on(&s_eng, n.src, n.key, n.cents / 100.0f, n.vel / 127.0f, n.glide_us); break;
         case TN_OFF: wt_note_off(&s_eng, n.src, n.key); break;

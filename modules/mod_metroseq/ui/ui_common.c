@@ -1,4 +1,5 @@
 // ui_common.c - shared widget helpers.
+#include "esp_attr.h"  // EXT_RAM_BSS_ATTR: big buffers in PSRAM, not internal RAM
 #include "ui_common.h"
 
 #include <assert.h>
@@ -70,7 +71,7 @@ void ui_led_set(lv_obj_t *led, uint8_t color) {
 // --- Button ---------------------------------------------------------------------
 
 #define MAX_BTNS 320
-static ui_btn_t s_btns[MAX_BTNS];
+static EXT_RAM_BSS_ATTR ui_btn_t s_btns[MAX_BTNS];
 static int s_nbtns;
 
 // Neutral colours draw as an outline with dim text; any other colour fills

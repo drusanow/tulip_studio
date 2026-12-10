@@ -210,8 +210,11 @@ These keep the audio and the timing solid with every app running:
 3. **`init` is short and allocates once.**
    * In the Studio it runs while the other apps play.
    * Big buffers go in PSRAM (`heap_caps_malloc(.., MALLOC_CAP_SPIRAM)`).
-   * Internal RAM is for DMA, stacks and the real-time code; Tulip Studio leaves about
-     75 KB of it free.
+   * Every app's globals sit in memory all the time, even while it's off. Mark a big
+     global or `static` buffer that the sound doesn't use per sample (UI text, file
+     buffers, catalogues) `EXT_RAM_BSS_ATTR` (`esp_attr.h`): it then lives in PSRAM.
+   * Internal RAM is for DMA, stacks, FreeRTOS queues and the real-time code. When it
+     runs out, a queue made in `init` comes back NULL; check for that in `render` too.
 4. **Keep your names to yourself.** Every app links into one image.
    * Make functions and globals `static`, or prefix them (`ex_...`).
    * Two `show_page()`s won't link.

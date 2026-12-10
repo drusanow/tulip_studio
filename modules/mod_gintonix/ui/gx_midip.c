@@ -2,6 +2,7 @@
 // the note map, the clock (shared by every Studio app), the CV clock,
 // pattern MIDI out,
 // CC learn, sync trim.
+#include "esp_attr.h"  // EXT_RAM_BSS_ATTR: big buffers in PSRAM, not internal RAM
 #include <stdio.h>
 #include <string.h>
 
@@ -213,7 +214,7 @@ void midi_page_refresh(void) {
         lv_label_set_text(I.cc_lbl, "(no CC assigned)");
         return;
     }
-    static char txt[GX_MAX_CC * 26 + 16];
+    static EXT_RAM_BSS_ATTR char txt[GX_MAX_CC * 26 + 16];
     int n = 0;
     for (int i = 0; i < g_gxset.ncc && n < (int)sizeof txt - 32; i++) {
         int key = key_parse(g_gxset.cc[i].key);

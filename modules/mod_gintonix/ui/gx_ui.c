@@ -1,5 +1,6 @@
 // gx_ui.c - GinTonix UI: parameters, kits / bank / sounds, transport,
 // MIDI CC and the header. (The Tulip UI part of gintonix.py.)
+#include "esp_attr.h"  // EXT_RAM_BSS_ATTR: big buffers in PSRAM, not internal RAM
 #include <dirent.h>
 #include <math.h>
 #include <stdio.h>
@@ -352,7 +353,7 @@ const char *kit_name(int i) {
     return i < GX_NKITS ? GX_KITS[i].name : s_kit_files[i - GX_NKITS];
 }
 
-static gx_state_t s_tmp;
+static EXT_RAM_BSS_ATTR gx_state_t s_tmp;
 
 // Put a whole new kit in place: sounds, patterns (and tempo, on the
 // internal clock).

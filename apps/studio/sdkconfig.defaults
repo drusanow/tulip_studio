@@ -6,3 +6,8 @@ CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="../../components/tulip_hal/partitions_tu
 # Apps loaded from /files/studio/apps: no network stack for them (it would add
 # ~100 KB); what they may call is tools/tulip_abi.py's list
 CONFIG_ELF_LOADER_ESPIDF_SYMBOLS=n
+
+# Every app's globals are in the one image: let the big non-audio ones (marked
+# EXT_RAM_BSS_ATTR) live in PSRAM, so internal RAM is left for queues, stacks
+# and the display's draw buffers
+CONFIG_SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY=y

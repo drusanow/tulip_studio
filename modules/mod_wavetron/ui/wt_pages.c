@@ -1,6 +1,7 @@
 // wt_pages.c - Wavetron's OSC, FILTER and MOD pages, the wavetable picker
 // and the file browser (the sketch's OSC A / OSC B / WT LOAD, FILTER / ENV
 // and MOD 1-4 pages).
+#include "esp_attr.h"  // EXT_RAM_BSS_ATTR: big buffers in PSRAM, not internal RAM
 #include <dirent.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -112,7 +113,7 @@ static struct {
     } e[MAXE];
     int n, top;
     lv_obj_t *path, *msg, *rows[ROWS];
-} B;
+} B EXT_RAM_BSS_ATTR;
 
 static int ent_cmp(const void *a, const void *b) {
     const typeof(B.e[0]) *x = a, *y = b;

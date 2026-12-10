@@ -1,6 +1,7 @@
 // s1_mod.c - SEQ101 as a Studio module: plays to the master clock's
 // timeline, sends each lane to MIDI OUT, the CV DACs and the Studio's
 // routing, keeps its state in /files/seq101/.
+#include "esp_attr.h"  // EXT_RAM_BSS_ATTR: big buffers in PSRAM, not internal RAM
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -254,7 +255,7 @@ bool s1_proj_save(const char *name) {
 bool s1_proj_load(const char *name) {
     char p[112];
     proj_path(p, sizeof p, name);
-    static s1_state_t keep;
+    static EXT_RAM_BSS_ATTR s1_state_t keep;
     keep = g_s1;
     if (!read_state(p)) {
         g_s1 = keep;

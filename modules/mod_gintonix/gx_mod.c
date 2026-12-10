@@ -109,7 +109,7 @@ static void render(float *l, float *r, const studio_block_t *b) {
     gx_ev_t ev[72];
     int nev = 0;
     trig_t t;
-    while (nev < 8 && xQueueReceive(s_trigq, &t, 0) == pdTRUE) ev[nev++] = (gx_ev_t){0, t.ch, t.vel};
+    while (nev < 8 && s_trigq && xQueueReceive(s_trigq, &t, 0) == pdTRUE) ev[nev++] = (gx_ev_t){0, t.ch, t.vel};
 
     // the hits whose grid time, moved by the sync offset, sounds in this block
     tclock_tl_t tl;

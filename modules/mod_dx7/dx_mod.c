@@ -106,7 +106,7 @@ static void render(float *l, float *r, const studio_block_t *b) {
             if ((m >> op) & 1) s_eng.v.d[DX_OP(op) + DXO_LEVEL] = 0;
     }
     tnote_t n;
-    while (xQueueReceive(s_q, &n, 0) == pdTRUE) {
+    while (s_q && xQueueReceive(s_q, &n, 0) == pdTRUE) {
         if (n.type == TN_ON)
             dx_note_on(&s_eng, n.src, n.key, n.cents / 100, n.vel / 127.0f);
         else if (n.type == TN_OFF)

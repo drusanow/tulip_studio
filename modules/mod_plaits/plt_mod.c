@@ -153,7 +153,7 @@ static void render(float *l, float *r, const studio_block_t *b) {
         taskEXIT_CRITICAL(&s_mux);
     }
     tnote_t n;
-    while (xQueueReceive(s_q, &n, 0) == pdTRUE) take_note(&n);
+    while (s_q && xQueueReceive(s_q, &n, 0) == pdTRUE) take_note(&n);
 
     const pl_sound_t *s = &A.snd;
     bool trig_mode = s->mode == PL_MODE_TRIG;

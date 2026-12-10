@@ -222,7 +222,7 @@ static void render(float *l, float *r, const studio_block_t *b) {
     if (sw) g_d9s.swaps += sw;
     // live hits first, at frame 0
     trig_t t;
-    while (nev < 8 && xQueueReceive(s_trigq, &t, 0) == pdTRUE) {
+    while (nev < 8 && s_trigq && xQueueReceive(s_trigq, &t, 0) == pdTRUE) {
         int p = t.lane == D9_AUDITION ? t.preset : d9_lane_preset(&g_d9, t.lane);
         uint32_t len = 0;
         const int16_t *pcm = pcm_for(p, &len, c0);

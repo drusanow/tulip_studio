@@ -1,6 +1,7 @@
 // gx_widgets.c - GinTonix's touch controls: the rotary pot (drag up/down),
 // the wide fader, the full-screen list picker and the name dialogs.
 // (Knob, FatBar, PickBtn / open_picker, text_dialog in gintonix.py.)
+#include "esp_attr.h"  // EXT_RAM_BSS_ATTR: big buffers in PSRAM, not internal RAM
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -545,7 +546,7 @@ void save_kit_dialog(void) {
     sw_label(d, "SLOT", F_MID, C_TEXT, 110, 72, 0, false);
     sw_btn(d, "<", 200, 62, 44, 40, ACC, kit_step, (void *)-1, F_MID);
     static char *names[GX_BANK_SLOTS];
-    static char buf[GX_BANK_SLOTS][32];
+    static EXT_RAM_BSS_ATTR char buf[GX_BANK_SLOTS][32];
     for (int i = 0; i < GX_BANK_SLOTS; i++) {
         const char *n = slot_name(i + 1);
         snprintf(buf[i], sizeof buf[i], "%03d  %s", i + 1, n ? n : "---");

@@ -38,6 +38,10 @@
 
 ### Changes
 
+* **Fewer crashes with several apps on:** internal RAM had run out (the apps' globals
+  filled it), so an app switched on could fail to make its note queue and crash in its
+  sound (`assert failed: xQueueReceive`). About 85 KB of big UI and file buffers moved
+  to PSRAM, and every app's sound now copes with a missing queue.
 * **Audio on two cores:** an app playing on its own (or a few light ones) now renders on
   core 1, the audio core, instead of on core 0 beside the screen and touch. Core 0 takes
   an app only once core 1 is busy. A heavy app alone, like TXR 02, no longer slows the UI.

@@ -1,5 +1,6 @@
 // gx_header.c - the header: pages, kits, the preset bank, status and the
 // Studio squares. (Header in gintonix.py.)
+#include "esp_attr.h"  // EXT_RAM_BSS_ATTR: big buffers in PSRAM, not internal RAM
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -38,7 +39,7 @@ static void disarm_del(void) {
     sw_btn_set(H.del_btn, false);
 }
 
-static char s_slot_txt[GX_BANK_SLOTS][32];
+static EXT_RAM_BSS_ATTR char s_slot_txt[GX_BANK_SLOTS][32];
 static const char *s_slot_opts[GX_BANK_SLOTS];
 
 void header_slot_ui(void) {

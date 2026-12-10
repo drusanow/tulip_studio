@@ -1,4 +1,5 @@
 // storage.c - NVS-backed preset bank and named projects.
+#include "esp_attr.h"  // EXT_RAM_BSS_ATTR: big buffers in PSRAM, not internal RAM
 #include "storage.h"
 
 #include <stddef.h>
@@ -52,8 +53,8 @@ typedef struct {
 _Static_assert(offsetof(pat_blob_t, p) == BLOB_HDR, "blob header");
 _Static_assert(offsetof(proj_t, b) == PROJ_NAME_V1, "project name");
 
-static pat_blob_t s_presets[NUM_PRESETS];
-static proj_bank_t s_proj;
+static EXT_RAM_BSS_ATTR pat_blob_t s_presets[NUM_PRESETS];
+static EXT_RAM_BSS_ATTR proj_bank_t s_proj;
 static SemaphoreHandle_t s_mx;
 static TaskHandle_t s_task;
 static volatile uint32_t s_dirty_presets;   // bitmask
@@ -100,8 +101,8 @@ static void flush_now(void) {
     bool cur = s_dirty_cur;
     s_dirty_cur = false;
     int8_t cur_v = s_cur, swap_v = s_swap_at, cv5_v = s_cv_5v;
-    static pat_blob_t pb[NUM_PRESETS];
-    static proj_bank_t bank;
+    static EXT_RAM_BSS_ATTR pat_blob_t pb[NUM_PRESETS];
+    static EXT_RAM_BSS_ATTR proj_bank_t bank;
     memcpy(pb, s_presets, sizeof pb);
     if (proj) bank = s_proj;
     xSemaphoreGive(s_mx);
@@ -148,7 +149,7 @@ void storage_init(void) {
     s_cur = -1;
     nvs_handle_t h;
     if (nvs_open(NS, NVS_READONLY, &h) == ESP_OK) {
-        static uint8_t raw[BANK_V1 > sizeof(proj_bank_t) ? BANK_V1 : sizeof(proj_bank_t)];
+        static EXT_RAM_BSS_ATTR uint8_t raw[BANK_V1 > sizeof(proj_bank_t) ? BANK_V1 : sizeof(proj_bank_t)];
         for (int i = 0; i < NUM_PRESETS; i++) {
             char key[8];
             snprintf(key, sizeof key, "p%02d", i);
